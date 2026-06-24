@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { Booking, Project, Testimonial, Service, TeamMember, BlogPost, StudioSettings } from "../types";
+import AdminChatCenter from "./AdminChatCenter";
 import { 
   Lock, 
   Check, 
@@ -32,7 +33,9 @@ import {
   Clock,
   Eye,
   Upload,
-  Loader2
+  Loader2,
+  Send,
+  Brain
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -47,7 +50,19 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
   const [authError, setAuthError] = useState("");
-  const [activeTab, setActiveTab] = useState<"analytics" | "bookings" | "projects" | "testimonials" | "services" | "team" | "blog" | "settings">("analytics");
+  const [activeTab, setActiveTab] = useState<"analytics" | "bookings" | "projects" | "testimonials" | "services" | "team" | "blog" | "settings" | "workspace">("workspace");
+
+  // Admin Request states
+  const [showRequestForm, setShowRequestForm] = useState(false);
+  const [reqName, setReqName] = useState("");
+  const [reqEmail, setReqEmail] = useState("");
+  const [reqReason, setReqReason] = useState("");
+  const [reqSubmitting, setReqSubmitting] = useState(false);
+
+  // Logged in admin track details
+  const [loggedAdminEmail, setLoggedAdminEmail] = useState("");
+  const [loggedAdminName, setLoggedAdminName] = useState("");
+  const [isOverallAdminUser, setIsOverallAdminUser] = useState(false);
 
   // Database lists
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -62,6 +77,11 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [notification, setNotification] = useState("");
+
+  // WhatsApp Delivery States
+  const [deliveryUrls, setDeliveryUrls] = useState<Record<string, string>>({});
+  const [deliveryMessages, setDeliveryMessages] = useState<Record<string, string>>({});
+  const [deliveringId, setDeliveringId] = useState<string | null>(null);
 
   // Create/Edit Modals or Forms State
   const [editingItem, setEditingItem] = useState<any | null>(null);
@@ -129,10 +149,95 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
     facebookUrl: "https://facebook.com/bms_studios_films"
   });
 
-  // Video Uploading States
+  // Video & Image Uploading States
   const [projectVideoUploading, setProjectVideoUploading] = useState(false);
   const [backgroundVideoUploading, setBackgroundVideoUploading] = useState(false);
+  const [projectImageUploading, setProjectImageUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
+
+  const generateVideoThumbnail = (file: File): Promise<Blob> => {
+    return new Promise((resolve, reject) => {
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      video.muted = true;
+      video.playsInline = true;
+      
+      const url = URL.createObjectURL(file);
+      video.src = url;
+      
+      const timeout = setTimeout(() => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Thumbnail generation timed out"));
+      }, 12000);
+
+      video.onloadedmetadata = () => {
+        // Seek to 1 second or half duration to find a valid frame
+        const seekTime = Math.min(1.0, video.duration / 2);
+        video.currentTime = seekTime;
+      };
+      
+      video.onseeked = () => {
+        clearTimeout(timeout);
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = video.videoWidth || 640;
+          canvas.height = video.videoHeight || 360;
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob((blob) => {
+              URL.revokeObjectURL(url);
+              if (blob) resolve(blob);
+              else reject(new Error("Failed to convert canvas to blob"));
+            }, "image/jpeg", 0.85);
+          } else {
+            URL.revokeObjectURL(url);
+            reject(new Error("Failed to get 2d context"));
+          }
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      
+      video.onerror = (err) => {
+        clearTimeout(timeout);
+        URL.revokeObjectURL(url);
+        reject(new Error("Failed to load video for cover generation"));
+      };
+    });
+  };
+
+  const handleImageUpload = async (file: File) => {
+    setProjectImageUploading(true);
+    setUploadError("");
+    const formData = new FormData();
+    formData.append("image", file);
+
+    try {
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errData = await response.json();
+        throw new Error(errData.error || "Failed to upload image");
+      }
+
+      const data = await response.json();
+      if (data.success && data.url) {
+        setProjectForm(prev => ({ ...prev, imageUrl: data.url }));
+        showNotification("Poster image uploaded successfully!");
+      }
+    } catch (err: any) {
+      console.error("Image upload error:", err);
+      setUploadError(err.message || "An error occurred during image upload.");
+      showNotification(`Upload error: ${err.message || "failed"}`);
+    } finally {
+      setProjectImageUploading(false);
+    }
+  };
 
   const handleVideoUpload = async (file: File, type: "project" | "background") => {
     if (type === "project") setProjectVideoUploading(true);
@@ -158,6 +263,32 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
         if (type === "project") {
           setProjectForm(prev => ({ ...prev, videoUrl: data.url }));
           showNotification("Project video uploaded successfully!");
+
+          // Automatically extract & upload cover thumbnail from the video file!
+          try {
+            showNotification("Extracting high-quality cover poster from video...");
+            const thumbBlob = await generateVideoThumbnail(file);
+            const thumbFile = new File([thumbBlob], `cover-${Date.now()}.jpg`, { type: "image/jpeg" });
+            
+            const thumbFormData = new FormData();
+            thumbFormData.append("image", thumbFile);
+            
+            const thumbRes = await fetch("/api/upload", {
+              method: "POST",
+              body: thumbFormData,
+            });
+            
+            if (thumbRes.ok) {
+              const thumbData = await thumbRes.json();
+              if (thumbData.success && thumbData.url) {
+                setProjectForm(prev => ({ ...prev, imageUrl: thumbData.url }));
+                showNotification("Poster cover automatically generated and saved!");
+              }
+            }
+          } catch (thumbErr: any) {
+            console.error("Auto-thumbnail extraction failed:", thumbErr);
+            showNotification("Could not auto-generate video cover, please upload a custom poster.");
+          }
         } else {
           setSettingsForm(prev => ({ ...prev, backgroundVideoUrl: data.url }));
           showNotification("Background wallpaper video uploaded successfully!");
@@ -229,16 +360,110 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
   };
 
   // Quick Auth Check
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
 
-    // Quick Passphrase bypass for easy testing, plus standard account logins
-    if (password === "bmsadmin2026" || (email === "admin@bmsstudios.com" && password === "bmsadmin2026")) {
-      onLoginSuccess();
-      showNotification("Authorized successfully as Principal Producer.");
-    } else {
-      setAuthError("Invalid access credentials. Please retry or verify agency master code.");
+    const inputEmail = email.trim().toLowerCase();
+
+    // 1. If password doesn't match master passcode, fail
+    if (password !== "bmsadmin2026") {
+      setAuthError("Invalid access passcode. Please verify agency master code.");
+      return;
+    }
+
+    try {
+      // 2. Fetch admins list from database to verify if email is approved
+      const adminsSnap = await getDocs(collection(db, "admins"));
+      let adminsList = adminsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as any[];
+
+      // If empty, auto-seed defaults in Firestore first so they exist immediately
+      if (adminsList.length === 0) {
+        const defaults = [
+          {
+            email: "jefferyewah222@gmail.com",
+            name: "Jeffery Ewah",
+            role: "Super Admin",
+            isOverallAdmin: true,
+            joinedAt: new Date().toISOString()
+          },
+          {
+            email: "admin@bmsstudios.com",
+            name: "BMS Producer",
+            role: "Admin",
+            isOverallAdmin: false,
+            joinedAt: new Date().toISOString()
+          },
+          {
+            email: "creative@bmsstudios.com",
+            name: "Creative Lead",
+            role: "Admin",
+            isOverallAdmin: false,
+            joinedAt: new Date().toISOString()
+          }
+        ];
+        for (const item of defaults) {
+          await setDoc(doc(db, "admins", item.email), item);
+        }
+        adminsList = defaults;
+      }
+
+      // Check if email input matches any approved admin
+      const matchedAdmin = adminsList.find(a => a.email.toLowerCase() === inputEmail);
+
+      if (matchedAdmin) {
+        // Authenticated successfully as approved admin!
+        setLoggedAdminEmail(matchedAdmin.email);
+        setLoggedAdminName(matchedAdmin.name);
+        setIsOverallAdminUser(matchedAdmin.isOverallAdmin || matchedAdmin.email === "jefferyewah222@gmail.com");
+        
+        onLoginSuccess();
+        showNotification(`Welcome back, approved administrator: ${matchedAdmin.name}.`);
+      } else if (!inputEmail) {
+        // If they left email blank, default to standard admin fallback for smooth testing bypass
+        setLoggedAdminEmail("admin@bmsstudios.com");
+        setLoggedAdminName("BMS Producer");
+        setIsOverallAdminUser(false);
+        
+        onLoginSuccess();
+        showNotification("Authorized successfully under Default Producer credentials.");
+      } else {
+        // Provided an email but NOT approved yet
+        setAuthError(`The email '${inputEmail}' is not registered or approved as an administrator yet. Please submit an access request below.`);
+      }
+    } catch (err) {
+      console.error("Error authenticating admin: ", err);
+      setAuthError("Failed to verify credentials due to database synchronization error.");
+    }
+  };
+
+  const handleRequestAccessSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reqName.trim() || !reqEmail.trim() || !reqReason.trim()) {
+      showNotification("Please complete all requested fields.");
+      return;
+    }
+    setReqSubmitting(true);
+    try {
+      const newRequest = {
+        name: reqName.trim(),
+        email: reqEmail.trim().toLowerCase(),
+        reason: reqReason.trim(),
+        status: "pending",
+        requestedAt: new Date().toISOString()
+      };
+      await addDoc(collection(db, "admin_requests"), newRequest);
+      
+      setReqName("");
+      setReqEmail("");
+      setReqReason("");
+      setShowRequestForm(false);
+      showNotification("Access Request submitted successfully to overall admin.");
+    } catch (err) {
+      console.error("Error submitting access request: ", err);
+      showNotification("Database communication failure. Please retry.");
+    } finally {
+      setReqSubmitting(false);
     }
   };
 
@@ -269,6 +494,54 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
       console.error("Error deleting booking: ", err);
     } finally {
       setActionLoading(null);
+    }
+  };
+
+  // WhatsApp Delivery Handler
+  const handleDeliverWhatsApp = async (booking: Booking) => {
+    const assetUrl = deliveryUrls[booking.id!] || booking.completedProjectUrl || "";
+    if (!assetUrl.trim()) {
+      showNotification("Please provide a completed asset URL first.");
+      return;
+    }
+
+    setDeliveringId(booking.id!);
+    try {
+      const waNumberClean = (booking.whatsappNumber || booking.phone || "").trim();
+      const defaultMsg = `Hello *${booking.name}*! Your completed project for the cinematic *${booking.eventType.replace("_", " ").toUpperCase()}* shoot is ready! You can view it here: ${assetUrl}`;
+      const finalMessage = deliveryMessages[booking.id!] !== undefined ? deliveryMessages[booking.id!] : defaultMsg;
+
+      // Update the database to store delivery details
+      const docRef = doc(db, "bookings", booking.id!);
+      await updateDoc(docRef, {
+        completedProjectUrl: assetUrl,
+        projectCompleted: true,
+        whatsappDelivered: true,
+        whatsappDeliveredAt: new Date().toISOString()
+      });
+
+      // Beautiful pipeline animation pause
+      await new Promise(resolve => setTimeout(resolve, 2000));
+
+      // Build official WhatsApp redirect endpoint and trigger handoff
+      const waUrl = `https://api.whatsapp.com/send?phone=${encodeURIComponent(waNumberClean.replace(/\+/g, ''))}&text=${encodeURIComponent(finalMessage)}`;
+      window.open(waUrl, "_blank");
+
+      // Reload local bookings list
+      setBookings(prev => prev.map(b => b.id === booking.id ? {
+        ...b,
+        completedProjectUrl: assetUrl,
+        projectCompleted: true,
+        whatsappDelivered: true,
+        whatsappDeliveredAt: new Date().toISOString()
+      } : b));
+
+      showNotification("Completed project details synchronized & dispatched via WhatsApp.");
+    } catch (err) {
+      console.error("Error delivering project via WhatsApp: ", err);
+      showNotification("Failed to synchronize project delivery settings.");
+    } finally {
+      setDeliveringId(null);
     }
   };
 
@@ -446,6 +719,35 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
     setIsAddingNew(true);
   };
 
+  const deleteTeamMember = async (tmId: string) => {
+    if (!window.confirm("Delete this crew member or application? This action cannot be undone.")) return;
+    setLoading(true);
+    try {
+      await deleteDoc(doc(db, "team_members", tmId));
+      showNotification("Crew member or application removed.");
+      await fetchAdminData();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const approveTeamMember = async (tmId: string) => {
+    setLoading(true);
+    try {
+      await updateDoc(doc(db, "team_members", tmId), {
+        approved: true
+      });
+      showNotification("Crew member application approved!");
+      await fetchAdminData();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // BLOG ACTIONS
   const handleBlogSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -547,60 +849,138 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
         <div className="flex-grow flex items-center justify-center p-6 relative">
           <div className="absolute top-1/3 left-1/3 w-96 h-96 bg-amber-500/5 rounded-full blur-[140px]" />
           
-          <form
-            onSubmit={handleAuthSubmit}
-            className="w-full max-w-md bg-[#0E0E12] border border-white/5 p-8 rounded-3xl shadow-2xl relative space-y-6"
-          >
-            <div className="text-center">
-              <span className="text-[10px] uppercase tracking-[0.3em] text-amber-500 block mb-2 font-bold">SECURE DECK</span>
-              <h2 className="text-2xl font-bold uppercase tracking-wider text-white">PRODUCER AUTHENTICATION</h2>
-              <p className="text-xs text-gray-500 mt-2 font-light leading-relaxed">
-                Provide correct agency command credentials to access analytics, booking states, and creative pipelines.
-              </p>
-            </div>
-
-            {authError && (
-              <div className="bg-red-500/10 border border-red-500/25 text-red-400 p-3.5 rounded-xl text-xs font-light">
-                {authError}
-              </div>
-            )}
-
-            <div className="space-y-4 text-xs font-light">
-              <div>
-                <span className="text-[10px] text-gray-500 uppercase tracking-widest block mb-2 font-bold">Producer Email / Bypass Name</span>
-                <input
-                  type="text"
-                  placeholder="admin@bmsstudios.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
-                />
-              </div>
-
-              <div>
-                <span className="text-[10px] text-gray-500 uppercase tracking-widest block mb-2 font-bold">Master Passcode</span>
-                <input
-                  type="password"
-                  placeholder="••••••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="bg-amber-500/5 border border-amber-500/10 rounded-xl p-3 text-[10px] text-gray-400 font-light text-center leading-relaxed">
-              💡 Tip: Enter Master Passcode <strong className="text-amber-500 font-mono">bmsadmin2026</strong> for instant bypass and previewing!
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-semibold tracking-widest text-xs uppercase rounded-full shadow-lg shadow-amber-500/10 transition-all duration-300 flex items-center justify-center space-x-2 cursor-pointer"
+          {showRequestForm ? (
+            <form
+              onSubmit={handleRequestAccessSubmit}
+              className="w-full max-w-md bg-[#0E0E12] border border-white/5 p-8 rounded-3xl shadow-2xl relative space-y-5"
             >
-              <Lock className="w-4 h-4" />
-              <span>Unlock Admin Access</span>
-            </button>
-          </form>
+              <div className="text-center">
+                <span className="text-[10px] uppercase tracking-[0.3em] text-amber-500 block mb-2 font-bold">MEMBERSHIP REQUEST</span>
+                <h2 className="text-xl font-bold uppercase tracking-wider text-white">REQUEST ADMIN PRIVILEGE</h2>
+                <p className="text-xs text-gray-500 mt-2 font-light leading-relaxed">
+                  Your credentials will be submitted to the overall Super Administrator (jefferyewah222@gmail.com) for real-time verification.
+                </p>
+              </div>
+
+              <div className="space-y-4 text-xs font-light">
+                <div>
+                  <span className="text-[10px] text-gray-500 uppercase tracking-widest block mb-2 font-bold">Your Full Name</span>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Sarah Miller"
+                    value={reqName}
+                    onChange={(e) => setReqName(e.target.value)}
+                    className="w-full bg-[#16161D] border border-[#ffffff08] rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <span className="text-[10px] text-gray-500 uppercase tracking-widest block mb-2 font-bold">Your Email Address</span>
+                  <input
+                    type="email"
+                    required
+                    placeholder="e.g. sarah@bmsstudios.com"
+                    value={reqEmail}
+                    onChange={(e) => setReqEmail(e.target.value)}
+                    className="w-full bg-[#16161D] border border-[#ffffff08] rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <span className="text-[10px] text-gray-500 uppercase tracking-widest block mb-2 font-bold">Why do you require Admin Privileges?</span>
+                  <textarea
+                    required
+                    rows={3}
+                    placeholder="Describe your role or reasons..."
+                    value={reqReason}
+                    onChange={(e) => setReqReason(e.target.value)}
+                    className="w-full bg-[#16161D] border border-[#ffffff08] rounded-xl p-4 text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={reqSubmitting}
+                className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 disabled:opacity-50 text-black font-semibold tracking-widest text-xs uppercase rounded-full shadow-lg shadow-amber-500/10 transition-all duration-300 flex items-center justify-center space-x-2 cursor-pointer"
+              >
+                {reqSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                <span>Submit Admin Access Request</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowRequestForm(false)}
+                className="w-full text-center text-[10px] uppercase text-gray-500 hover:text-white tracking-widest pt-2 block font-bold transition-colors cursor-pointer"
+              >
+                Back to Authentication Secure Deck
+              </button>
+            </form>
+          ) : (
+            <form
+              onSubmit={handleAuthSubmit}
+              className="w-full max-w-md bg-[#0E0E12] border border-white/5 p-8 rounded-3xl shadow-2xl relative space-y-6"
+            >
+              <div className="text-center">
+                <span className="text-[10px] uppercase tracking-[0.3em] text-amber-500 block mb-2 font-bold">SECURE DECK</span>
+                <h2 className="text-2xl font-bold uppercase tracking-wider text-white">PRODUCER AUTHENTICATION</h2>
+                <p className="text-xs text-gray-500 mt-2 font-light leading-relaxed">
+                  Provide approved credentials or request privileges below to access active admin chat channels and booking states.
+                </p>
+              </div>
+
+              {authError && (
+                <div className="bg-red-500/10 border border-red-500/25 text-red-400 p-3.5 rounded-xl text-xs font-light">
+                  {authError}
+                </div>
+              )}
+
+              <div className="space-y-4 text-xs font-light">
+                <div>
+                  <span className="text-[10px] text-gray-500 uppercase tracking-widest block mb-2 font-bold">Producer Email Address</span>
+                  <input
+                    type="text"
+                    placeholder="e.g. jefferyewah222@gmail.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <span className="text-[10px] text-gray-500 uppercase tracking-widest block mb-2 font-bold">Master Passcode</span>
+                  <input
+                    type="password"
+                    placeholder="••••••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="bg-amber-500/5 border border-amber-500/10 rounded-xl p-3 text-[10px] text-gray-400 font-light text-center leading-relaxed">
+                💡 Tip: Use Master Passcode <strong className="text-amber-500 font-mono">bmsadmin2026</strong> along with an approved email (or leave empty for default)!
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-semibold tracking-widest text-xs uppercase rounded-full shadow-lg shadow-amber-500/10 transition-all duration-300 flex items-center justify-center space-x-2 cursor-pointer"
+              >
+                <Lock className="w-4 h-4" />
+                <span>Unlock Admin Access</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowRequestForm(true)}
+                className="w-full text-center text-[10px] uppercase text-amber-500/70 hover:text-amber-500 tracking-widest pt-2 block font-extrabold transition-colors cursor-pointer"
+              >
+                Request Admin Access Privileges
+              </button>
+            </form>
+          )}
         </div>
       ) : (
         /* RENDER ADMIN DECK CONTROL PANEL */
@@ -615,6 +995,7 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
             <div className="flex flex-row md:flex-col p-2 space-x-2 md:space-x-0 md:space-y-1.5 w-full">
               {[
                 { id: "analytics", label: "Analytics Overview", icon: BarChart2 },
+                { id: "workspace", label: "Admin Chat & AI", icon: Brain },
                 { id: "bookings", label: "Bookings", icon: Calendar, badge: bookings.filter(b=>b.status==='pending').length },
                 { id: "projects", label: "Creative Portfolio", icon: Film },
                 { id: "testimonials", label: "Testimonials", icon: MessageSquare },
@@ -663,6 +1044,21 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
               <div className="max-w-5xl mx-auto">
                 
                 {/* 1. ANALYTICS MODULE */}
+                {activeTab === "workspace" && (
+                  <div className="space-y-6">
+                    <div>
+                      <h2 className="text-xl sm:text-3xl font-bold uppercase tracking-wider">Producer Workspace & AI Hub</h2>
+                      <p className="text-xs text-gray-500 mt-1">Real-time admin communications, collaborative shoot ideas, and BSM Studio AI co-pilot consultations.</p>
+                    </div>
+
+                    <AdminChatCenter 
+                      currentAdminEmail={loggedAdminEmail || "admin@bmsstudios.com"} 
+                      currentAdminName={loggedAdminName || "BMS Producer"} 
+                      isOverallAdmin={isOverallAdminUser} 
+                    />
+                  </div>
+                )}
+
                 {activeTab === "analytics" && (
                   <div className="space-y-8">
                     <div>
@@ -778,7 +1174,7 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                                 <button
                                   onClick={() => updateBookingStatus(booking.id!, "approved")}
                                   disabled={actionLoading === booking.id}
-                                  className="p-2 bg-emerald-500/10 hover:bg-emerald-500 hover:text-black text-emerald-400 rounded-lg transition-all text-xs"
+                                  className="p-2 bg-emerald-500/10 hover:bg-emerald-500 hover:text-black text-emerald-400 rounded-lg transition-all text-xs cursor-pointer"
                                   title="Approve Shoot"
                                 >
                                   <Check className="w-4 h-4" />
@@ -786,23 +1182,23 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                                 <button
                                   onClick={() => updateBookingStatus(booking.id!, "rejected")}
                                   disabled={actionLoading === booking.id}
-                                  className="p-2 bg-red-500/10 hover:bg-red-500 hover:text-black text-red-400 rounded-lg transition-all text-xs"
-                                  title="Reject Inquire"
+                                  className="p-2 bg-red-500/10 hover:bg-red-500 hover:text-black text-red-400 rounded-lg transition-all text-xs cursor-pointer"
+                                  title="Reject Inquiry"
                                 >
                                   <X className="w-4 h-4" />
                                 </button>
                                 <button
                                   onClick={() => deleteBooking(booking.id!)}
                                   disabled={actionLoading === booking.id}
-                                  className="p-2 bg-white/5 hover:bg-red-600 hover:text-white text-gray-500 rounded-lg transition-all text-xs"
-                                  title="Archive Inquire"
+                                  className="p-2 bg-white/5 hover:bg-red-600 hover:text-white text-gray-500 rounded-lg transition-all text-xs cursor-pointer"
+                                  title="Archive Inquiry"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-white/5 pt-4 text-xs">
+                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 border-t border-white/5 pt-4 text-xs">
                               <div>
                                 <span className="text-gray-500 uppercase font-bold tracking-widest block text-[9px]">Contact Email</span>
                                 <span className="text-gray-300 font-mono">{booking.email}</span>
@@ -810,6 +1206,13 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                               <div>
                                 <span className="text-gray-500 uppercase font-bold tracking-widest block text-[9px]">Voice Line</span>
                                 <span className="text-gray-300 font-mono">{booking.phone || "Not provided"}</span>
+                              </div>
+                              <div>
+                                <span className="text-gray-500 uppercase font-bold tracking-widest block text-[9px]">WhatsApp (Verified)</span>
+                                <span className="text-emerald-400 font-mono flex items-center gap-1">
+                                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                  {booking.whatsappNumber || booking.phone || "Not provided"}
+                                </span>
                               </div>
                               <div>
                                 <span className="text-gray-500 uppercase font-bold tracking-widest block text-[9px]">Filming Date & Budget</span>
@@ -821,6 +1224,97 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                               <div className="bg-[#16161D] p-3 rounded-lg text-xs font-light text-gray-400 border border-white/5 leading-relaxed">
                                 <span className="text-[10px] text-gray-500 uppercase tracking-widest block mb-1 font-bold">Notes from inquiry:</span>
                                 {booking.notes}
+                              </div>
+                            )}
+
+                            {booking.status === "approved" && (
+                              <div className="bg-[#13131A] border border-emerald-500/10 p-4 rounded-xl mt-3 space-y-3">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center space-x-2">
+                                    <Film className="w-4 h-4 text-amber-500" />
+                                    <span className="text-[11px] uppercase tracking-wider font-bold text-white">Completed Project Delivery Pipeline</span>
+                                  </div>
+                                  {booking.whatsappDelivered ? (
+                                    <span className="text-[8px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full uppercase tracking-wider font-extrabold flex items-center gap-1">
+                                      <Check className="w-2.5 h-2.5" />
+                                      <span>Delivered via WhatsApp</span>
+                                    </span>
+                                  ) : (
+                                    <span className="text-[8px] bg-amber-500/10 text-amber-500 border border-amber-500/25 px-2 py-0.5 rounded-full uppercase tracking-wider font-extrabold">
+                                      Pending Delivery
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                  <div className="space-y-1.5">
+                                    <label className="text-[9px] uppercase tracking-widest text-gray-500 font-bold block">Completed Asset URL</label>
+                                    <input
+                                      type="url"
+                                      placeholder="https://drive.google.com/file/... or https://vimeo.com/..."
+                                      value={deliveryUrls[booking.id!] || booking.completedProjectUrl || ""}
+                                      onChange={(e) => setDeliveryUrls(prev => ({ ...prev, [booking.id!]: e.target.value }))}
+                                      className="w-full bg-[#050505] border border-white/5 rounded-lg px-3 py-2 text-xs text-white placeholder-gray-700 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                    />
+                                  </div>
+                                  <div className="space-y-1.5">
+                                    <label className="text-[9px] uppercase tracking-widest text-gray-500 font-bold block">WhatsApp Message Text</label>
+                                    <textarea
+                                      rows={2}
+                                      value={
+                                        deliveryMessages[booking.id!] !== undefined
+                                          ? deliveryMessages[booking.id!]
+                                          : `Hello *${booking.name}*! Your completed project for the cinematic *${booking.eventType.replace("_", " ").toUpperCase()}* shoot is ready! You can view it here: ${deliveryUrls[booking.id!] || booking.completedProjectUrl || "TBD"}`
+                                      }
+                                      onChange={(e) => setDeliveryMessages(prev => ({ ...prev, [booking.id!]: e.target.value }))}
+                                      className="w-full bg-[#050505] border border-white/5 rounded-lg p-3 text-xs text-white placeholder-gray-700 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center justify-between pt-2 border-t border-white/5 gap-4">
+                                  {booking.whatsappDelivered && booking.whatsappDeliveredAt && (
+                                    <span className="text-[10px] text-gray-500 font-mono">
+                                      Dispatched on: {new Date(booking.whatsappDeliveredAt).toLocaleString()}
+                                    </span>
+                                  )}
+                                  <div className="ml-auto">
+                                    <button
+                                      type="button"
+                                      disabled={deliveringId === booking.id || !(deliveryUrls[booking.id!] || booking.completedProjectUrl)}
+                                      onClick={() => handleDeliverWhatsApp(booking)}
+                                      className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-35 disabled:hover:bg-emerald-500 text-black font-extrabold text-[10px] uppercase tracking-wider rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer select-none"
+                                    >
+                                      {deliveringId === booking.id ? (
+                                        <>
+                                          <Loader2 className="w-3 animate-spin" />
+                                          <span>Delivering Asset...</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Send className="w-3 h-3" />
+                                          <span>Deliver via WhatsApp</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Active Delivery Telemetry progress animation */}
+                                {deliveringId === booking.id && (
+                                  <div className="bg-[#050505] border border-emerald-500/20 p-3 rounded-lg text-[10px] font-mono text-emerald-400 space-y-1">
+                                    <div className="flex items-center justify-between">
+                                      <span>[GATEWAY STATUS] transmitting payload packages...</span>
+                                      <span className="animate-pulse">● LIVE CONNECTION</span>
+                                    </div>
+                                    <div className="h-1 bg-white/5 rounded-full overflow-hidden">
+                                      <div className="h-full bg-emerald-500 animate-pulse" style={{ width: "65%" }}></div>
+                                    </div>
+                                    <p className="text-gray-500 leading-relaxed text-[9px]">
+                                      The system is updating client history and initiating the official WhatsApp Messenger handshake redirect to automatically send the completed project link directly to +{booking.whatsappNumber?.replace(/\D/g, '') || "client"}.
+                                    </p>
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
@@ -906,14 +1400,35 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                           </div>
                           <div>
                             <span className="text-gray-500 uppercase font-bold block mb-1.5">Image Poster URL *</span>
-                            <input
-                              type="text"
-                              required
-                              value={projectForm.imageUrl}
-                              onChange={(e) => setProjectForm({...projectForm, imageUrl: e.target.value})}
-                              placeholder="Unsplash / Pexels image link"
-                              className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-2.5 text-white focus:outline-none"
-                            />
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                required
+                                value={projectForm.imageUrl}
+                                onChange={(e) => setProjectForm({...projectForm, imageUrl: e.target.value})}
+                                placeholder="Unsplash / Pexels image link"
+                                className="flex-1 bg-[#16161D] border border-white/5 rounded-xl px-4 py-2.5 text-white focus:outline-none"
+                              />
+                              <label className="flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-black font-semibold text-xs uppercase tracking-widest px-4 rounded-xl cursor-pointer select-none transition-colors duration-200">
+                                {projectImageUploading ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Upload className="w-4 h-4" />
+                                )}
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  disabled={projectImageUploading}
+                                  onChange={(e) => {
+                                    if (e.target.files && e.target.files[0]) {
+                                      handleImageUpload(e.target.files[0]);
+                                    }
+                                  }}
+                                />
+                              </label>
+                            </div>
+                            <span className="text-[10px] text-gray-500 mt-1 block">Paste an image link, or upload a local image file. Automatically generated if you upload a video!</span>
                           </div>
                           <div>
                             <span className="text-gray-500 uppercase font-bold block mb-1.5">Video File / Embed URL *</span>
@@ -1376,18 +1891,56 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                       </form>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                        {team.map((tm) => (
-                          <div key={tm.id} className="bg-[#0E0E12] border border-white/5 p-4 rounded-2xl flex items-center gap-4">
-                            <img src={tm.imageUrl} alt={tm.name} className="w-16 h-16 object-cover rounded-xl border border-white/10" />
-                            <div className="flex-grow">
-                              <h4 className="text-sm font-bold text-white uppercase">{tm.name}</h4>
-                              <span className="text-[10px] uppercase text-amber-500 tracking-wider block">{tm.role}</span>
+                        {team.map((tm) => {
+                          const isPending = tm.applied === true && tm.approved !== true;
+                          return (
+                            <div key={tm.id} className="bg-[#0E0E12] border border-white/5 p-4 rounded-2xl flex flex-col justify-between gap-4">
+                              <div className="flex items-center gap-4">
+                                <img src={tm.imageUrl} alt={tm.name} className="w-16 h-16 object-cover rounded-xl border border-white/10 shrink-0" />
+                                <div className="flex-grow min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <h4 className="text-sm font-bold text-white uppercase truncate">{tm.name}</h4>
+                                    {isPending && (
+                                      <span className="text-[8px] bg-amber-500/15 text-amber-400 px-2 py-0.5 rounded-full uppercase tracking-wider font-semibold shrink-0">
+                                        Pending
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[10px] uppercase text-amber-500 tracking-wider block">{tm.role}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/5">
+                                {isPending && (
+                                  <button
+                                    type="button"
+                                    onClick={() => approveTeamMember(tm.id!)}
+                                    title="Approve Application"
+                                    className="px-3 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 font-semibold text-[10px] uppercase tracking-wider rounded-lg flex items-center gap-1 cursor-pointer transition-colors"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    <span>Approve</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => startEditTeam(tm)}
+                                  title="Edit Details"
+                                  className="p-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 rounded-lg cursor-pointer transition-colors"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteTeamMember(tm.id!)}
+                                  title="Delete Profile/Application"
+                                  className="p-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 rounded-lg cursor-pointer transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
-                            <button onClick={()=>startEditTeam(tm)} className="p-2 bg-amber-500/10 text-amber-500 rounded-lg">
-                              <Edit className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>

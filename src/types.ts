@@ -10,6 +10,12 @@ export interface Booking {
   notes: string;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
+  whatsappNumber?: string;
+  whatsappVerified?: boolean;
+  completedProjectUrl?: string;
+  projectCompleted?: boolean;
+  whatsappDelivered?: boolean;
+  whatsappDeliveredAt?: string;
 }
 
 export interface Project {
@@ -53,6 +59,8 @@ export interface TeamMember {
   imageUrl: string;
   bio: string;
   order: number;
+  applied?: boolean;
+  approved?: boolean;
 }
 
 export interface BlogPost {
@@ -77,4 +85,43 @@ export interface StudioSettings {
   youtubeUrl: string;
   facebookUrl: string;
   backgroundVideoUrl?: string;
+}
+
+export interface Admin {
+  id?: string;
+  email: string;
+  name: string;
+  role: 'Super Admin' | 'Admin';
+  isOverallAdmin: boolean;
+  joinedAt: string;
+}
+
+export interface AdminRequest {
+  id?: string;
+  email: string;
+  name: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  requestedAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+}
+
+export interface AdminMessage {
+  id?: string;
+  senderEmail: string;
+  senderName: string;
+  content: string;
+  createdAt: string;
+  isAiSuggestion?: boolean;
+}
+
+export interface AdminIdea {
+  id?: string;
+  title: string;
+  content: string;
+  creatorEmail: string;
+  creatorName: string;
+  createdAt: string;
+  likes?: string[]; // list of emails who liked it
 }

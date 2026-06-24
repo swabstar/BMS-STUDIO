@@ -1,33 +1,133 @@
-import { useState, useEffect } from "react";
-import { collection, getDocs, query, orderBy } from "firebase/firestore";
+import { useState, useEffect, FormEvent } from "react";
+import { collection, query, orderBy, onSnapshot, addDoc } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { TeamMember } from "../types";
-import { Film, Award, Users, Star, ArrowUpRight } from "lucide-react";
+import { 
+  Film, 
+  Award, 
+  Users, 
+  Star, 
+  ArrowUpRight, 
+  Loader2, 
+  Upload, 
+  Check, 
+  Link2, 
+  UserPlus, 
+  X 
+} from "lucide-react";
 import { motion } from "motion/react";
 
 export default function About() {
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Application & Share states
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [applySuccess, setApplySuccess] = useState(false);
+  
+  const [form, setForm] = useState({
+    name: "",
+    role: "",
+    imageUrl: "",
+    bio: ""
+  });
+
+  // Listen to Team Members in real-time
   useEffect(() => {
-    async function fetchTeam() {
-      try {
-        const teamCol = collection(db, "team_members");
-        const q = query(teamCol, orderBy("order", "asc"));
-        const snapshot = await getDocs(q);
-        const fetchedTeam = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        })) as TeamMember[];
-        setTeam(fetchedTeam);
-      } catch (err) {
-        console.error("Error fetching team: ", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchTeam();
+    const teamCol = collection(db, "team_members");
+    const q = query(teamCol, orderBy("order", "asc"));
+    
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const fetchedTeam = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      })) as TeamMember[];
+      // Only display approved crew members or original founders (who aren't marked as applied)
+      const visibleTeam = fetchedTeam.filter(
+        (member) => member.applied !== true || member.approved === true
+      );
+      setTeam(visibleTeam);
+      setLoading(false);
+    }, (err) => {
+      console.error("Error listening to team: ", err);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
   }, []);
+
+  // Check URL query parameters for dynamic recruitment flow
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("join") === "crew" || params.get("apply") === "true") {
+      setIsModalOpen(true);
+      // Clean up URL parameters so it doesn't open on every manual page refresh
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
+
+  // Copy shareable URL
+  const handleShareLink = () => {
+    const applyUrl = window.location.origin + "?join=crew";
+    navigator.clipboard.writeText(applyUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 3000);
+  };
+
+  // Profile image upload
+  const uploadProfileImage = async (file: File) => {
+    setUploading(true);
+    const formData = new FormData();
+    formData.append("image", file);
+    try {
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success && data.url) {
+          setForm(prev => ({ ...prev, imageUrl: data.url }));
+        }
+      }
+    } catch (err) {
+      console.error("Profile image upload failed: ", err);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Submit application to Firestore
+  const handleApplySubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!form.name || !form.role || !form.imageUrl || !form.bio) return;
+    setSubmitting(true);
+    try {
+      const teamCol = collection(db, "team_members");
+      await addDoc(teamCol, {
+        name: form.name.trim(),
+        role: form.role.trim(),
+        imageUrl: form.imageUrl.trim(),
+        bio: form.bio.trim(),
+        order: Date.now(),
+        applied: true,
+        approved: false
+      });
+      setApplySuccess(true);
+      setForm({ name: "", role: "", imageUrl: "", bio: "" });
+      setTimeout(() => {
+        setIsModalOpen(false);
+        setApplySuccess(false);
+      }, 2500);
+    } catch (err) {
+      console.error("Error submitting application: ", err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <section
@@ -136,41 +236,235 @@ export default function About() {
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gold" />
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {team.map((member, idx) => (
-                <div
-                  key={member.id || idx}
-                  className="bg-[#0E0E12] rounded-2xl overflow-hidden border border-white/5 group hover:border-gold/25 transition-all duration-500 flex flex-col justify-between"
-                >
-                  <div className="relative aspect-[4/5] overflow-hidden">
-                    <img
-                      src={member.imageUrl}
-                      alt={member.name}
-                      className="w-full h-full object-cover filter saturate-[0.85] contrast-105 group-hover:scale-105 transition-transform duration-700"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0E0E12] via-transparent to-transparent opacity-90" />
-                    
-                    {/* Hover bio overlay */}
-                    <div className="absolute bottom-4 left-4 right-4 bg-black/45 backdrop-blur-md p-4 rounded-xl border border-white/5 transform translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
-                      <p className="text-xs text-gray-200 leading-relaxed font-light">{member.bio}</p>
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                {team.map((member, idx) => (
+                  <div
+                    key={member.id || idx}
+                    className="bg-[#0E0E12] rounded-2xl overflow-hidden border border-white/5 group hover:border-gold/25 transition-all duration-500 flex flex-col justify-between"
+                  >
+                    <div className="relative aspect-[4/5] overflow-hidden">
+                      <img
+                        src={member.imageUrl}
+                        alt={member.name}
+                        className="w-full h-full object-cover filter saturate-[0.85] contrast-105 group-hover:scale-105 transition-transform duration-700"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#0E0E12] via-transparent to-transparent opacity-90" />
+                      
+                      {/* Hover bio overlay */}
+                      <div className="absolute bottom-4 left-4 right-4 bg-black/45 backdrop-blur-md p-4 rounded-xl border border-white/5 transform translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
+                        <p className="text-xs text-gray-200 leading-relaxed font-light">{member.bio}</p>
+                      </div>
+                    </div>
+
+                    <div className="p-6 relative">
+                      <span className="text-[10px] uppercase tracking-[0.25em] text-gold font-semibold block mb-1">
+                        {member.role}
+                      </span>
+                      <h4 className="text-lg font-bold text-white tracking-wider uppercase group-hover:text-gold transition-colors">
+                        {member.name}
+                      </h4>
                     </div>
                   </div>
+                ))}
+              </div>
 
-                  <div className="p-6 relative">
-                    <span className="text-[10px] uppercase tracking-[0.25em] text-gold font-semibold block mb-1">
-                      {member.role}
-                    </span>
-                    <h4 className="text-lg font-bold text-white tracking-wider uppercase group-hover:text-gold transition-colors">
-                      {member.name}
-                    </h4>
-                  </div>
+              {/* Recruitment Campaign CTA Section */}
+              <div className="mt-16 text-center border-t border-white/5 pt-12 max-w-2xl mx-auto">
+                <span className="text-[10px] uppercase tracking-[0.25em] text-gold font-semibold block mb-2">We Are Hiring</span>
+                <p className="text-gray-400 font-light text-xs sm:text-sm mb-8 leading-relaxed">
+                  We are always on the lookout for visionary filmmakers, drone specialists, audio recordists, and grading wizards to expand our roster. Share this link with someone, or join our crew directly.
+                </p>
+                
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                  {/* Copy Link Button */}
+                  <button
+                    onClick={handleShareLink}
+                    className="w-full sm:w-auto group relative px-6 py-3.5 bg-white/5 hover:bg-white/10 text-white font-semibold text-xs uppercase tracking-widest rounded-xl border border-white/10 hover:border-gold/30 transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer select-none"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="w-4 h-4 text-gold animate-bounce" />
+                        <span className="text-gold font-bold">Recruitment Link Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Link2 className="w-4 h-4 text-gray-400 group-hover:text-gold transition-colors" />
+                        <span>Generate Application Link</span>
+                      </>
+                    )}
+                  </button>
+
+                  {/* Apply Directly Button */}
+                  <button
+                    onClick={() => setIsModalOpen(true)}
+                    className="w-full sm:w-auto px-6 py-3.5 bg-gold hover:bg-gold/90 text-black font-bold text-xs uppercase tracking-widest rounded-xl transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer select-none shadow-lg shadow-gold/10"
+                  >
+                    <UserPlus className="w-4 h-4 text-black" />
+                    <span>Join Our Crew</span>
+                  </button>
                 </div>
-              ))}
-            </div>
+              </div>
+            </>
           )}
         </div>
       </div>
+
+      {/* Recruitment Modal Overlay */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 overflow-y-auto">
+          {/* Backdrop blur click to close */}
+          <div 
+            className="fixed inset-0 bg-black/85 backdrop-blur-md transition-opacity duration-300 cursor-pointer"
+            onClick={() => setIsModalOpen(false)}
+          />
+          
+          {/* Form Modal Box */}
+          <div className="relative bg-[#0E0E12] border border-white/10 rounded-2xl w-full max-w-md p-6 sm:p-8 shadow-2xl z-10 my-8 overflow-hidden transform scale-100 transition-all duration-300">
+            {/* Ambient gold glow decoration */}
+            <div className="absolute top-0 right-0 w-24 h-24 bg-gold/15 rounded-full blur-xl pointer-events-none" />
+            <div className="absolute bottom-0 left-0 w-24 h-24 bg-blue-900/15 rounded-full blur-xl pointer-events-none" />
+
+            {/* Header */}
+            <div className="flex items-center justify-between mb-6 pb-4 border-b border-white/5">
+              <div>
+                <span className="text-[10px] uppercase tracking-[0.25em] text-gold font-semibold">Join The Roster</span>
+                <h4 className="text-lg font-bold text-white uppercase tracking-wider mt-0.5">
+                  Crew Registration
+                </h4>
+              </div>
+              <button 
+                onClick={() => setIsModalOpen(false)}
+                className="p-1.5 bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Application Form */}
+            <form onSubmit={handleApplySubmit} className="space-y-4">
+              <div>
+                <label className="text-gray-400 uppercase font-bold text-[9px] tracking-wider block mb-1.5">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="e.g. Elena Rostova"
+                  className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-gold/30 transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="text-gray-400 uppercase font-bold text-[9px] tracking-wider block mb-1.5">
+                  Desired Role / Specialization *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.role}
+                  onChange={(e) => setForm({ ...form, role: e.target.value })}
+                  placeholder="e.g. Cinema-Drone Specialist"
+                  className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-gold/30 transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="text-gray-400 uppercase font-bold text-[9px] tracking-wider block mb-1.5">
+                  Profile Photo *
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={form.imageUrl}
+                    onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                    placeholder="Pexels link or upload local photo"
+                    className="flex-1 bg-[#16161D] border border-white/5 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-gold/30 transition-colors"
+                  />
+                  <label className="flex items-center justify-center bg-gold hover:bg-gold/90 text-black font-semibold text-xs p-3 rounded-xl cursor-pointer select-none transition-colors duration-200 shrink-0">
+                    {uploading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Upload className="w-4 h-4" />
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={uploading}
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          uploadProfileImage(e.target.files[0]);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                {form.imageUrl && (
+                  <div className="mt-2.5 flex items-center gap-3 bg-[#16161D]/50 border border-white/5 p-2 rounded-xl">
+                    <img 
+                      src={form.imageUrl} 
+                      alt="Preview" 
+                      className="w-10 h-10 object-cover rounded-lg"
+                      referrerPolicy="no-referrer"
+                    />
+                    <span className="text-[10px] text-gray-500 truncate max-w-[200px]">Profile photo loaded!</span>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="text-gray-400 uppercase font-bold text-[9px] tracking-wider block mb-1.5">
+                  Brief Professional Bio *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={form.bio}
+                  onChange={(e) => setForm({ ...form, bio: e.target.value })}
+                  placeholder="Cinematic projects, equipment and style..."
+                  className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-gold/30 resize-none transition-colors"
+                />
+              </div>
+
+              {applySuccess && (
+                <div className="bg-emerald-950/20 border border-emerald-500/20 text-emerald-400 p-3 rounded-xl text-[10px] flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Submitting success! Your profile is now live on the crew section.</span>
+                </div>
+              )}
+
+              <div className="flex gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="flex-1 py-2.5 bg-white/5 hover:bg-white/10 text-white font-semibold text-[10px] uppercase tracking-widest rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || uploading}
+                  className="flex-1 py-2.5 bg-gold hover:bg-gold/90 text-black font-bold text-[10px] uppercase tracking-widest rounded-xl transition-colors disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Applying...</span>
+                    </>
+                  ) : (
+                    <span>Submit Application</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

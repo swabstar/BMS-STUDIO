@@ -326,32 +326,51 @@ export async function migrateLegacySeededData() {
       });
     }
 
-    // 2. Team Members Check & Update
+    // 2. Team Members Check & Update (Self-Healing & Fake Member Removal)
     const teamCol = collection(db, "team_members");
     const teamSnap = await getDocs(teamCol);
+    const seenFounders = new Set<string>();
+
     for (const d of teamSnap.docs) {
       const t = d.data();
-      if (t.name === "Elena Rostova") {
-        console.log("Migrating legacy crew member Elena Rostova to Simon...");
-        await updateDoc(doc(db, "team_members", d.id), {
-          name: "Simon",
-          role: "Director of Photography",
-          imageUrl: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=400",
-          bio: "A master of light, camera motion, and visual contrast. Simon manages our high-end rigs, certified drone operations, and complex multi-camera setups. Phone: +234 913 840 4010"
-        });
-      } else if (t.name === "Kofi Boateng") {
-        console.log("Migrating legacy crew member Kofi Boateng to Meltson...");
-        await updateDoc(doc(db, "team_members", d.id), {
-          name: "Meltson",
-          role: "Chief Editor & Colorist",
-          imageUrl: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&q=80&w=400",
-          bio: "A visual magician who brings raw rushes to life in the suite. Meltson is a DaVinci Resolve specialist who constructs our unique golden, filmic grades and tight storytelling structures. Phone: +234 812 031 2238"
-        });
-      } else if (t.name === "Blacko Melson") {
-        console.log("Migrating crew member Blacko Melson details...");
-        await updateDoc(doc(db, "team_members", d.id), {
-          bio: "An award-winning cinematographer with over 12 years of experience. Driven by visual authenticity and cinematic timing, Blacko orchestrates the visual direction and creative edit of every major production. Phone: 09023570518"
-        });
+      const name = t.name ? t.name.trim() : "";
+      
+      const isFounder = ["Blacko Melson", "Simon", "Meltson"].includes(name);
+      const isApplied = t.applied === true;
+
+      if (!isFounder && !isApplied) {
+        console.log(`Deleting fake or legacy team member: ${name}`);
+        await deleteDoc(doc(db, "team_members", d.id));
+      } else if (isFounder) {
+        if (seenFounders.has(name)) {
+          console.log(`Deleting duplicate founder document for: ${name}`);
+          await deleteDoc(doc(db, "team_members", d.id));
+        } else {
+          seenFounders.add(name);
+          // Standardize founder profiles
+          if (name === "Blacko Melson") {
+            await updateDoc(doc(db, "team_members", d.id), {
+              role: "Founder & Lead Director",
+              imageUrl: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400",
+              bio: "An award-winning cinematographer with over 12 years of experience. Driven by visual authenticity and cinematic timing, Blacko orchestrates the visual direction and creative edit of every major production. Phone: 09023570518",
+              order: 1
+            });
+          } else if (name === "Simon") {
+            await updateDoc(doc(db, "team_members", d.id), {
+              role: "Director of Photography",
+              imageUrl: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=400",
+              bio: "A master of light, camera motion, and visual contrast. Simon manages our high-end rigs, certified drone operations, and complex multi-camera setups. Phone: +234 913 840 4010",
+              order: 2
+            });
+          } else if (name === "Meltson") {
+            await updateDoc(doc(db, "team_members", d.id), {
+              role: "Chief Editor & Colorist",
+              imageUrl: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&q=80&w=400",
+              bio: "A visual magician who brings raw rushes to life in the suite. Meltson is a DaVinci Resolve specialist who constructs our unique golden, filmic grades and tight storytelling structures. Phone: +234 812 031 2238",
+              order: 3
+            });
+          }
+        }
       }
     }
     

@@ -41,6 +41,26 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
+    // Admins collection
+    match /admins/{adminEmail} {
+      allow read, write: if true;
+    }
+
+    // Admin Requests collection
+    match /admin_requests/{requestId} {
+      allow read, write: if true;
+    }
+
+    // Admin Messages collection
+    match /admin_messages/{messageId} {
+      allow read, write: if true;
+    }
+
+    // Admin Ideas collection
+    match /admin_ideas/{ideaId} {
+      allow read, write: if true;
+    }
+
     // Test connection collection
     match /test/{testId} {
       allow read, write: if true;

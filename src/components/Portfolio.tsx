@@ -65,6 +65,36 @@ export default function Portfolio() {
     { id: "documentaries", name: "Documentaries" }
   ];
 
+  const isDirectVideo = (url: string) => {
+    if (!url) return false;
+    const cleanUrl = url.toLowerCase().trim();
+    if (cleanUrl.startsWith("/uploads/") || cleanUrl.startsWith("uploads/")) return true;
+    if (
+      cleanUrl.endsWith(".mp4") ||
+      cleanUrl.endsWith(".mov") ||
+      cleanUrl.endsWith(".webm") ||
+      cleanUrl.endsWith(".m4v") ||
+      cleanUrl.endsWith(".ogv") ||
+      cleanUrl.endsWith(".3gp")
+    ) {
+      return true;
+    }
+    if (!cleanUrl.includes("youtube.com") && !cleanUrl.includes("youtu.be") && !cleanUrl.includes("vimeo.com")) {
+      if (
+        cleanUrl.includes(".mp4?") ||
+        cleanUrl.includes(".mov?") ||
+        cleanUrl.includes(".webm?") ||
+        cleanUrl.includes(".m4v?") ||
+        cleanUrl.includes("/video/") ||
+        cleanUrl.includes("external/371433846") ||
+        cleanUrl.includes("external/")
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const getEmbedUrl = (url: string) => {
     if (url.includes("youtube.com") || url.includes("youtu.be")) {
       const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
@@ -230,7 +260,7 @@ export default function Portfolio() {
             >
               {/* Cinematic Video Iframe / Player */}
               <div className="aspect-video w-full bg-black relative">
-                {activeProject.videoUrl.includes(".mp4") ? (
+                {isDirectVideo(activeProject.videoUrl) ? (
                   <video
                     src={activeProject.videoUrl}
                     controls

@@ -113,6 +113,61 @@
         "youtubeUrl": { "type": "string" },
         "facebookUrl": { "type": "string" }
       }
+    },
+    "admin": {
+      "title": "Administrator Profile",
+      "description": "Details of an approved administrator",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["Super Admin", "Admin"] },
+        "isOverallAdmin": { "type": "boolean" },
+        "joinedAt": { "type": "string" }
+      },
+      "required": ["email", "name", "role", "isOverallAdmin", "joinedAt"]
+    },
+    "admin_request": {
+      "title": "Admin Access Request",
+      "description": "Access privilege request from user",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "requestedAt": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "reviewedAt": { "type": "string" }
+      },
+      "required": ["name", "email", "reason", "status", "requestedAt"]
+    },
+    "admin_message": {
+      "title": "Admin Lounge Message",
+      "description": "Message sent in the administrator-only chat lounge",
+      "type": "object",
+      "properties": {
+        "senderEmail": { "type": "string", "format": "email" },
+        "senderName": { "type": "string" },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "isAiSuggestion": { "type": "boolean" }
+      },
+      "required": ["senderEmail", "senderName", "content", "createdAt"]
+    },
+    "admin_idea": {
+      "title": "Cinematic Idea",
+      "description": "A collaborative film/creative treatment concept",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "creatorEmail": { "type": "string", "format": "email" },
+        "creatorName": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "likes": { "type": "array" }
+      },
+      "required": ["title", "content", "creatorEmail", "creatorName", "createdAt"]
     }
   },
   "firestore": {
@@ -143,6 +198,22 @@
     "settings/{settingsId}": {
       "schema": "settings",
       "description": "Global website settings configuration"
+    },
+    "admins/{adminEmail}": {
+      "schema": "admin",
+      "description": "Approved administrators of BMS Studios"
+    },
+    "admin_requests/{requestId}": {
+      "schema": "admin_request",
+      "description": "Admin privilege request records"
+    },
+    "admin_messages/{messageId}": {
+      "schema": "admin_message",
+      "description": "Private messages in admin chat lounge"
+    },
+    "admin_ideas/{ideaId}": {
+      "schema": "admin_idea",
+      "description": "Collaborative cinematic ideas board"
     }
   }
 }
