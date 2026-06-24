@@ -1,0 +1,148 @@
+{
+  "entities": {
+    "booking": {
+      "title": "Booking Request",
+      "description": "Client shoot booking request",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "eventType": { "type": "string" },
+        "date": { "type": "string" },
+        "location": { "type": "string" },
+        "budget": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["name", "email", "eventType", "date", "location", "status"]
+    },
+    "project": {
+      "title": "Portfolio Project",
+      "description": "Cinematic videography project of BMS Studios",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["weddings", "events", "music_videos", "commercials", "documentaries"] },
+        "description": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "duration": { "type": "string" },
+        "client": { "type": "string" },
+        "year": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["title", "category", "videoUrl", "imageUrl"]
+    },
+    "testimonial": {
+      "title": "Client Testimonial",
+      "description": "Review from a BMS Studios client",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientName": { "type": "string" },
+        "role": { "type": "string" },
+        "text": { "type": "string" },
+        "rating": { "type": "number" },
+        "imageUrl": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["clientName", "text", "rating"]
+    },
+    "service": {
+      "title": "Studio Service",
+      "description": "Videography service package offered by BMS Studios",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "iconName": { "type": "string" },
+        "priceRange": { "type": "string" },
+        "features": { "type": "array" },
+        "order": { "type": "number" }
+      },
+      "required": ["title", "description", "features"]
+    },
+    "team_member": {
+      "title": "Team Member",
+      "description": "BMS Studios film crew member",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "order": { "type": "number" }
+      },
+      "required": ["name", "role", "imageUrl"]
+    },
+    "blog_post": {
+      "title": "Blog Post",
+      "description": "Behind-the-scenes or cinematography tip blog post",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "excerpt": { "type": "string" },
+        "content": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "author": { "type": "string" },
+        "date": { "type": "string" },
+        "readTime": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["title", "content", "imageUrl"]
+    },
+    "settings": {
+      "title": "Website Settings",
+      "description": "Configuration settings for BMS Studios website",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studioName": { "type": "string" },
+        "address": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "instagramUrl": { "type": "string" },
+        "youtubeUrl": { "type": "string" },
+        "facebookUrl": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "bookings/{bookingId}": {
+      "schema": "booking",
+      "description": "Bookings collection storing client request records"
+    },
+    "projects/{projectId}": {
+      "schema": "project",
+      "description": "Portfolio projects displayed in grid"
+    },
+    "testimonials/{testimonialId}": {
+      "schema": "testimonial",
+      "description": "Client reviews and testimonials"
+    },
+    "services/{serviceId}": {
+      "schema": "service",
+      "description": "Studio service offerings"
+    },
+    "team_members/{memberId}": {
+      "schema": "team_member",
+      "description": "BMS Studios core crew members"
+    },
+    "blog_posts/{postId}": {
+      "schema": "blog_post",
+      "description": "Blog posts and creative updates"
+    },
+    "settings/{settingsId}": {
+      "schema": "settings",
+      "description": "Global website settings configuration"
+    }
+  }
+}
