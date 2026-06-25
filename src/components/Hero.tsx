@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Play, Calendar, ChevronDown, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
 import { doc, getDoc } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { db, defaultSettings } from "../lib/firebase";
 import { StudioSettings } from "../types";
 
 interface HeroProps {
@@ -20,9 +20,12 @@ export default function Hero({ onBookClick, onPortfolioClick }: HeroProps) {
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
           setSettings(docSnap.data() as StudioSettings);
+        } else {
+          setSettings(defaultSettings);
         }
-      } catch (err) {
-        console.error("Error fetching background video settings: ", err);
+      } catch (err: any) {
+        setSettings(defaultSettings);
+        console.warn("Using offline fallback for video/studio settings:", err.message || err);
       }
     }
     fetchSettings();

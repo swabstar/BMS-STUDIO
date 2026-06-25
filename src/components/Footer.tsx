@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { doc, getDoc } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { db, defaultSettings } from "../lib/firebase";
 import { StudioSettings } from "../types";
 import { ArrowUp, Instagram, Youtube, Facebook, Film } from "lucide-react";
 
@@ -14,9 +14,12 @@ export default function Footer() {
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
           setSettings(docSnap.data() as StudioSettings);
+        } else {
+          setSettings(defaultSettings);
         }
-      } catch (err) {
-        console.error("Error fetching settings in footer: ", err);
+      } catch (err: any) {
+        setSettings(defaultSettings);
+        console.warn("Using offline fallback for social footer settings:", err.message || err);
       }
     }
     fetchSettings();

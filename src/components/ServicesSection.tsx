@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { collection, getDocs, query, orderBy } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { db, defaultServices } from "../lib/firebase";
 import { Service } from "../types";
 import { Heart, Tv, Music, Film, Check, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
@@ -27,9 +27,14 @@ export default function ServicesSection() {
           id: doc.id,
           ...doc.data()
         })) as Service[];
-        setServices(fetchedServices);
-      } catch (err) {
-        console.error("Error fetching services: ", err);
+        if (fetchedServices.length === 0) {
+          setServices(defaultServices);
+        } else {
+          setServices(fetchedServices);
+        }
+      } catch (err: any) {
+        setServices(defaultServices);
+        console.warn("Using offline fallback for services list:", err.message || err);
       } finally {
         setLoading(false);
       }

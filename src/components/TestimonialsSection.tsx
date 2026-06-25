@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { db, defaultTestimonials } from "../lib/firebase";
 import { Testimonial } from "../types";
 import { Star, MessageSquare } from "lucide-react";
 import { motion } from "motion/react";
@@ -18,9 +18,14 @@ export default function TestimonialsSection() {
           id: doc.id,
           ...doc.data()
         })) as Testimonial[];
-        setTestimonials(fetchedTestimonials);
-      } catch (err) {
-        console.error("Error fetching testimonials: ", err);
+        if (fetchedTestimonials.length === 0) {
+          setTestimonials(defaultTestimonials);
+        } else {
+          setTestimonials(fetchedTestimonials);
+        }
+      } catch (err: any) {
+        setTestimonials(defaultTestimonials);
+        console.warn("Using offline fallback for testimonials:", err.message || err);
       } finally {
         setLoading(false);
       }

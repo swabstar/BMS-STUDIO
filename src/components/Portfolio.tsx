@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { db, defaultProjects } from "../lib/firebase";
 import { Project } from "../types";
 import { Play, Search, Filter, X, Film, Eye, Calendar, Clock, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -22,10 +22,17 @@ export default function Portfolio() {
           id: doc.id,
           ...doc.data()
         })) as Project[];
-        setProjects(fetchedProjects);
-        setFilteredProjects(fetchedProjects);
-      } catch (err) {
-        console.error("Error fetching projects: ", err);
+        if (fetchedProjects.length === 0) {
+          setProjects(defaultProjects);
+          setFilteredProjects(defaultProjects);
+        } else {
+          setProjects(fetchedProjects);
+          setFilteredProjects(fetchedProjects);
+        }
+      } catch (err: any) {
+        setProjects(defaultProjects);
+        setFilteredProjects(defaultProjects);
+        console.warn("Using offline fallback for portfolio projects:", err.message || err);
       } finally {
         setLoading(false);
       }

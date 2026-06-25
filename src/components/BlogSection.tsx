@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { collection, getDocs, query, orderBy } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { db, defaultBlogPosts } from "../lib/firebase";
 import { BlogPost } from "../types";
 import { BookOpen, Calendar, User, Clock, ArrowRight, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -20,9 +20,14 @@ export default function BlogSection() {
           id: doc.id,
           ...doc.data()
         })) as BlogPost[];
-        setBlogs(fetchedBlogs);
-      } catch (err) {
-        console.error("Error fetching blogs: ", err);
+        if (fetchedBlogs.length === 0) {
+          setBlogs(defaultBlogPosts);
+        } else {
+          setBlogs(fetchedBlogs);
+        }
+      } catch (err: any) {
+        setBlogs(defaultBlogPosts);
+        console.warn("Using offline fallback for blog posts:", err.message || err);
       } finally {
         setLoading(false);
       }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { doc, getDoc } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { db, defaultSettings } from "../lib/firebase";
 import { StudioSettings } from "../types";
 import { MessageCircle, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -16,9 +16,12 @@ export default function WhatsAppButton() {
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
           setSettings(docSnap.data() as StudioSettings);
+        } else {
+          setSettings(defaultSettings);
         }
-      } catch (err) {
-        console.error("Error fetching settings for WhatsApp: ", err);
+      } catch (err: any) {
+        setSettings(defaultSettings);
+        console.warn("Using offline fallback for WhatsApp settings:", err.message || err);
       }
     }
     fetchSettings();
