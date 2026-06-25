@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
 import About from "./components/About";
@@ -18,6 +18,25 @@ export default function App() {
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [activeSection, setActiveSection] = useState("home");
+  const [scrollProgress, setScrollProgress] = useState(0);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const totalScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (totalScroll > 0) {
+        const progress = (window.scrollY / totalScroll) * 100;
+        setScrollProgress(progress);
+      } else {
+        setScrollProgress(0);
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll);
+    // Trigger initially in case of cached scroll positions
+    handleScroll();
+
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [activeSection]); // recalculate when switching sections since content height changes
 
   const handleLogout = () => {
     setIsAdminLoggedIn(false);
@@ -30,6 +49,13 @@ export default function App() {
 
   return (
     <div className="bg-[#050505] min-h-screen text-white font-sans selection:bg-gold selection:text-black relative overflow-x-hidden flex flex-col justify-between">
+      {/* Horizontal Cinematic Scroll Progress Bar */}
+      <div 
+        id="viewport-scroll-progress"
+        className="fixed top-0 left-0 h-[3px] bg-gradient-to-r from-gold via-gold-hover to-gold z-[100] transition-all duration-100 ease-out pointer-events-none"
+        style={{ width: `${scrollProgress}%` }}
+      />
+
       <div>
         {/* Dynamic Interactive Graphic Motion Background */}
         <MotionBackground />

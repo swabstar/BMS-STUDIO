@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { Project } from "../types";
@@ -178,56 +178,12 @@ export default function Portfolio() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {filteredProjects.map((project, idx) => (
-              <motion.div
+              <PortfolioCard
                 key={project.id || idx}
-                layout
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: idx * 0.1 }}
-                className="group relative aspect-[16/10] rounded-2xl overflow-hidden border border-white/5 bg-[#0E0E12] shadow-2xl hover:border-gold/25 transition-all duration-500 flex flex-col justify-end"
-              >
-                {/* Background image cover */}
-                <img
-                  src={project.imageUrl}
-                  alt={project.title}
-                  className="absolute inset-0 w-full h-full object-cover filter saturate-[0.9] contrast-105 group-hover:scale-105 transition-transform duration-700"
-                  referrerPolicy="no-referrer"
-                />
-                
-                {/* Visual shade overlays */}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-transparent to-black/20 group-hover:via-black/70 transition-all duration-500" />
-
-                {/* Floating details on hover */}
-                <div className="absolute top-4 right-4 bg-black/65 backdrop-blur-md px-3 py-1 rounded-full border border-white/10 flex items-center space-x-1">
-                  <Clock className="w-3 h-3 text-gold" />
-                  <span className="text-[10px] text-gray-200 tracking-wide font-mono">{project.duration}</span>
-                </div>
-
-                <div className="absolute top-4 left-4 bg-gold/10 backdrop-blur-md px-3 py-1 rounded-full border border-gold/20">
-                  <span className="text-[9px] uppercase tracking-widest text-gold font-semibold">{project.category.replace("_", " ")}</span>
-                </div>
-
-                {/* Inner Content details */}
-                <div className="p-6 relative z-10 transform translate-y-3 group-hover:translate-y-0 transition-transform duration-500">
-                  <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 mb-1 block">{project.client}</span>
-                  <h3 className="text-lg font-bold text-white tracking-wide uppercase mb-2 group-hover:text-gold transition-colors">
-                    {project.title}
-                  </h3>
-                  <p className="text-xs text-gray-400 font-light leading-relaxed line-clamp-2 opacity-0 group-hover:opacity-100 transition-opacity duration-500 mb-4">
-                    {project.description}
-                  </p>
-
-                  <button
-                    onClick={() => setActiveProject(project)}
-                    className="flex items-center space-x-2 text-xs font-semibold uppercase tracking-wider text-gold hover:text-white transition-colors duration-300 cursor-pointer"
-                  >
-                    <div className="p-2 bg-gold text-black rounded-full shadow-lg shadow-gold/20 group-hover:bg-white">
-                      <Play className="w-3 h-3 fill-black" />
-                    </div>
-                    <span>Play Film Trailer</span>
-                  </button>
-                </div>
-              </motion.div>
+                project={project}
+                idx={idx}
+                onPlayClick={() => setActiveProject(project)}
+              />
             ))}
           </div>
         )}
@@ -324,5 +280,137 @@ export default function Portfolio() {
         )}
       </AnimatePresence>
     </section>
+  );
+}
+
+// Cinematic Category Video Loops for hover state
+const DEFAULT_LOOPS: Record<string, string> = {
+  weddings: "https://assets.mixkit.co/videos/preview/mixkit-lens-flare-of-a-camera-at-sunset-12166-large.mp4",
+  events: "https://assets.mixkit.co/videos/preview/mixkit-cinematic-shot-of-a-woman-under-the-rain-40010-large.mp4",
+  music_videos: "https://assets.mixkit.co/videos/preview/mixkit-filmmaker-with-camera-on-a-gimbal-stabilizer-34289-large.mp4",
+  commercials: "https://assets.mixkit.co/videos/preview/mixkit-forest-stream-in-the-sunlight-529-large.mp4",
+  documentaries: "https://assets.mixkit.co/videos/preview/mixkit-forest-stream-in-the-sunlight-529-large.mp4",
+};
+
+const getPreviewVideoUrl = (project: Project) => {
+  if (project.previewVideoUrl) return project.previewVideoUrl;
+  
+  // If the main video URL is a direct video file, we can play it directly as preview
+  const cleanUrl = project.videoUrl.toLowerCase().trim();
+  if (
+    cleanUrl.startsWith("/uploads/") || 
+    cleanUrl.startsWith("uploads/") || 
+    cleanUrl.endsWith(".mp4") || 
+    cleanUrl.endsWith(".webm") || 
+    cleanUrl.endsWith(".mov")
+  ) {
+    return project.videoUrl;
+  }
+  
+  // Fallback to high-quality category-specific stock loops
+  const cat = project.category || "commercials";
+  return DEFAULT_LOOPS[cat] || DEFAULT_LOOPS.commercials;
+};
+
+interface PortfolioCardProps {
+  project: Project;
+  idx: number;
+  onPlayClick: () => void;
+}
+
+const PortfolioCard: React.FC<PortfolioCardProps> = ({ project, idx, onPlayClick }) => {
+  const [isHovered, setIsHovered] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      if (isHovered) {
+        // Reset playback and play
+        videoRef.current.currentTime = 0;
+        const playPromise = videoRef.current.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(err => {
+            console.log("Video auto-play prevented:", err);
+          });
+        }
+      } else {
+        videoRef.current.pause();
+      }
+    }
+  }, [isHovered]);
+
+  const previewUrl = getPreviewVideoUrl(project);
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 30 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6, delay: idx * 0.1 }}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="group relative aspect-[16/10] rounded-2xl overflow-hidden border border-white/5 bg-[#0E0E12] shadow-2xl hover:border-gold/25 transition-all duration-500 flex flex-col justify-end cursor-pointer"
+    >
+      {/* Background image cover */}
+      <img
+        src={project.imageUrl}
+        alt={project.title}
+        className={`absolute inset-0 w-full h-full object-cover filter saturate-[0.9] contrast-105 transition-all duration-700 ${
+          isHovered ? "scale-105 opacity-0" : "scale-100 opacity-100"
+        }`}
+        referrerPolicy="no-referrer"
+      />
+
+      {/* Hover Silent Video Loop Preview */}
+      {previewUrl && (
+        <video
+          ref={videoRef}
+          src={previewUrl}
+          muted
+          loop
+          playsInline
+          className={`absolute inset-0 w-full h-full object-cover filter saturate-[0.9] contrast-105 transition-opacity duration-500 pointer-events-none ${
+            isHovered ? "opacity-100 scale-105" : "opacity-0 scale-100"
+          }`}
+        />
+      )}
+      
+      {/* Visual shade overlays */}
+      <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-transparent to-black/20 group-hover:via-black/70 transition-all duration-500 pointer-events-none" />
+
+      {/* Floating details on hover */}
+      <div className="absolute top-4 right-4 bg-black/65 backdrop-blur-md px-3 py-1 rounded-full border border-white/10 flex items-center space-x-1 z-20 pointer-events-none">
+        <Clock className="w-3 h-3 text-gold" />
+        <span className="text-[10px] text-gray-200 tracking-wide font-mono">{project.duration}</span>
+      </div>
+
+      <div className="absolute top-4 left-4 bg-gold/10 backdrop-blur-md px-3 py-1 rounded-full border border-gold/20 z-20 pointer-events-none">
+        <span className="text-[9px] uppercase tracking-widest text-gold font-semibold">{project.category.replace("_", " ")}</span>
+      </div>
+
+      {/* Inner Content details */}
+      <div className="p-6 relative z-10 transform translate-y-3 group-hover:translate-y-0 transition-transform duration-500 pointer-events-none">
+        <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 mb-1 block">{project.client}</span>
+        <h3 className="text-lg font-bold text-white tracking-wide uppercase mb-2 group-hover:text-gold transition-colors">
+          {project.title}
+        </h3>
+        <p className="text-xs text-gray-400 font-light leading-relaxed line-clamp-2 opacity-0 group-hover:opacity-100 transition-opacity duration-500 mb-4">
+          {project.description}
+        </p>
+
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onPlayClick();
+          }}
+          className="flex items-center space-x-2 text-xs font-semibold uppercase tracking-wider text-gold hover:text-white transition-colors duration-300 pointer-events-auto"
+        >
+          <div className="p-2 bg-gold text-black rounded-full shadow-lg shadow-gold/20 group-hover:bg-white transition-all duration-300">
+            <Play className="w-3 h-3 fill-black" />
+          </div>
+          <span>Play Film Trailer</span>
+        </button>
+      </div>
+    </motion.div>
   );
 }

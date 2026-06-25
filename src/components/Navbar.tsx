@@ -114,21 +114,13 @@ export default function Navbar({ onOpenAdmin, isAdminLoggedIn, onLogout, activeS
           ))}
 
           {/* Admin Indicator */}
-          {isAdminLoggedIn ? (
+          {isAdminLoggedIn && (
             <button
               onClick={onLogout}
               className="flex items-center space-x-2 border border-gold/30 hover:border-gold bg-gold/10 hover:bg-gold/20 text-gold px-4 py-2 rounded-full text-xs font-semibold tracking-wider uppercase transition-all duration-300"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
-            </button>
-          ) : (
-            <button
-              onClick={onOpenAdmin}
-              className="text-gray-600 hover:text-gold/50 transition-colors p-1 rounded-full"
-              title="Admin Panel (Or double tap Logo 5 times)"
-            >
-              <Lock className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -177,18 +169,7 @@ export default function Navbar({ onOpenAdmin, isAdminLoggedIn, onLogout, activeS
                   {link.name}
                 </button>
               ))}
-              {!isAdminLoggedIn && (
-                <button
-                  onClick={() => {
-                    setIsOpen(false);
-                    onOpenAdmin();
-                  }}
-                  className="flex items-center space-x-2 text-gray-500 hover:text-gold text-xs tracking-widest uppercase py-2"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Admin Access</span>
-                </button>
-              )}
+              {/* Mobile admin access button removed */}
             </div>
           </motion.div>
         )}

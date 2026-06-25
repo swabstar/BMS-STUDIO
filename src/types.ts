@@ -30,6 +30,7 @@ export interface Project {
   year: string;
   featured: boolean;
   createdAt: string;
+  previewVideoUrl?: string;
 }
 
 export interface Testimonial {

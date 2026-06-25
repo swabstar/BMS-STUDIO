@@ -4,6 +4,7 @@ import { db } from "../lib/firebase";
 import { Service } from "../types";
 import { Heart, Tv, Music, Film, Check, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
+import FAQ from "./FAQ";
 
 const iconMap: { [key: string]: any } = {
   Heart,
@@ -134,6 +135,8 @@ export default function ServicesSection() {
             })}
           </div>
         )}
+
+        <FAQ />
       </div>
     </section>
   );

@@ -88,8 +88,8 @@ export default function AdminChatCenter({
       if (snap.empty) {
         const defaults: Admin[] = [
           {
-            email: "jefferyewah222@gmail.com",
-            name: "Jeffery Ewah",
+            email: "shaffieswabstar@gmail.com",
+            name: "Shaffie Swabstar",
             role: "Super Admin",
             isOverallAdmin: true,
             joinedAt: new Date().toISOString()
@@ -486,7 +486,7 @@ export default function AdminChatCenter({
                             BSM AI Suggestion
                           </span>
                         )}
-                        {!isAi && m.senderEmail === "jefferyewah222@gmail.com" && (
+                        {!isAi && m.senderEmail === "shaffieswabstar@gmail.com" && (
                           <span className="text-[8px] bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded text-amber-500 uppercase tracking-widest font-bold">
                             Overall Admin
                           </span>

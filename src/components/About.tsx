@@ -27,6 +27,7 @@ export default function About() {
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [applySuccess, setApplySuccess] = useState(false);
+  const [uploadError, setUploadError] = useState("");
   
   const [form, setForm] = useState({
     name: "",
@@ -80,6 +81,15 @@ export default function About() {
   // Profile image upload
   const uploadProfileImage = async (file: File) => {
     setUploading(true);
+    setUploadError("");
+    
+    // Validate file size (max 25MB for image uploads)
+    if (file.size > 25 * 1024 * 1024) {
+      setUploadError("Image is too large. Maximum size allowed is 25MB.");
+      setUploading(false);
+      return;
+    }
+
     const formData = new FormData();
     formData.append("image", file);
     try {
@@ -91,10 +101,21 @@ export default function About() {
         const data = await response.json();
         if (data.success && data.url) {
           setForm(prev => ({ ...prev, imageUrl: data.url }));
+        } else {
+          setUploadError(data.error || "Failed to upload image.");
         }
+      } else {
+        const errText = await response.text();
+        let errMsg = "Upload failed.";
+        try {
+          const errData = JSON.parse(errText);
+          errMsg = errData.error || errMsg;
+        } catch (_) {}
+        setUploadError(errMsg);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Profile image upload failed: ", err);
+      setUploadError(err.message || "Upload connection failed. Please ensure the server is active.");
     } finally {
       setUploading(false);
     }
@@ -404,6 +425,9 @@ export default function About() {
                     />
                   </label>
                 </div>
+                {uploadError && (
+                  <span className="text-[10px] text-rose-500 font-mono mt-1.5 block leading-tight">{uploadError}</span>
+                )}
                 {form.imageUrl && (
                   <div className="mt-2.5 flex items-center gap-3 bg-[#16161D]/50 border border-white/5 p-2 rounded-xl">
                     <img 

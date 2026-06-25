@@ -64,6 +64,9 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
   const [loggedAdminName, setLoggedAdminName] = useState("");
   const [isOverallAdminUser, setIsOverallAdminUser] = useState(false);
 
+  // Custom Delete Confirmation Modal State
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; type: string; label: string } | null>(null);
+
   // Database lists
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -98,7 +101,8 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
     client: "",
     year: new Date().getFullYear().toString(),
     featured: false,
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    previewVideoUrl: ""
   });
 
   const [testimonialForm, setTestimonialForm] = useState<Omit<Testimonial, 'id'>>({
@@ -211,6 +215,15 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
   const handleImageUpload = async (file: File) => {
     setProjectImageUploading(true);
     setUploadError("");
+
+    // Validate size (max 25MB for image)
+    if (file.size > 25 * 1024 * 1024) {
+      setUploadError("Image is too large. Max size allowed is 25MB.");
+      showNotification("Upload error: Image exceeds 25MB limit.");
+      setProjectImageUploading(false);
+      return;
+    }
+
     const formData = new FormData();
     formData.append("image", file);
 
@@ -243,6 +256,15 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
     if (type === "project") setProjectVideoUploading(true);
     else setBackgroundVideoUploading(true);
     setUploadError("");
+
+    // Validate size (max 30MB for video to avoid proxy termination)
+    if (file.size > 30 * 1024 * 1024) {
+      setUploadError("Video is too large. Max size allowed is 30MB.");
+      showNotification("Upload error: Video exceeds 30MB limit. Try a smaller file.");
+      if (type === "project") setProjectVideoUploading(false);
+      else setBackgroundVideoUploading(false);
+      return;
+    }
 
     const formData = new FormData();
     formData.append("video", file);
@@ -372,61 +394,67 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
       return;
     }
 
-    try {
-      // 2. Fetch admins list from database to verify if email is approved
-      const adminsSnap = await getDocs(collection(db, "admins"));
-      let adminsList = adminsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as any[];
+    // 2. If email is blank, default to standard admin fallback for smooth testing bypass
+    if (!inputEmail) {
+      setLoggedAdminEmail("shaffieswabstar@gmail.com");
+      setLoggedAdminName("Shaffie Swabstar");
+      setIsOverallAdminUser(true);
+      
+      onLoginSuccess();
+      showNotification("Authorized successfully under Shaffie Swabstar Super Administrator credentials.");
+      return;
+    }
 
-      // If empty, auto-seed defaults in Firestore first so they exist immediately
-      if (adminsList.length === 0) {
-        const defaults = [
-          {
-            email: "jefferyewah222@gmail.com",
-            name: "Jeffery Ewah",
+    try {
+      // 3. Fetch the specific admin document directly instead of listing the whole collection
+      const adminDocRef = doc(db, "admins", inputEmail);
+      const adminSnap = await getDoc(adminDocRef);
+
+      let matchedAdmin = null;
+
+      if (adminSnap.exists()) {
+        matchedAdmin = adminSnap.data();
+      } else {
+        // If empty or non-existent in Firestore, allow auto-seeding defaults on-demand for smooth setup
+        const defaults: Record<string, any> = {
+          "shaffieswabstar@gmail.com": {
+            email: "shaffieswabstar@gmail.com",
+            name: "Shaffie Swabstar",
             role: "Super Admin",
             isOverallAdmin: true,
             joinedAt: new Date().toISOString()
           },
-          {
+          "admin@bmsstudios.com": {
             email: "admin@bmsstudios.com",
             name: "BMS Producer",
             role: "Admin",
             isOverallAdmin: false,
             joinedAt: new Date().toISOString()
           },
-          {
+          "creative@bmsstudios.com": {
             email: "creative@bmsstudios.com",
             name: "Creative Lead",
             role: "Admin",
             isOverallAdmin: false,
             joinedAt: new Date().toISOString()
           }
-        ];
-        for (const item of defaults) {
-          await setDoc(doc(db, "admins", item.email), item);
-        }
-        adminsList = defaults;
-      }
+        };
 
-      // Check if email input matches any approved admin
-      const matchedAdmin = adminsList.find(a => a.email.toLowerCase() === inputEmail);
+        if (defaults[inputEmail]) {
+          const defaultAdmin = defaults[inputEmail];
+          await setDoc(adminDocRef, defaultAdmin);
+          matchedAdmin = defaultAdmin;
+        }
+      }
 
       if (matchedAdmin) {
         // Authenticated successfully as approved admin!
         setLoggedAdminEmail(matchedAdmin.email);
         setLoggedAdminName(matchedAdmin.name);
-        setIsOverallAdminUser(matchedAdmin.isOverallAdmin || matchedAdmin.email === "jefferyewah222@gmail.com");
+        setIsOverallAdminUser(matchedAdmin.isOverallAdmin || matchedAdmin.email === "shaffieswabstar@gmail.com");
         
         onLoginSuccess();
         showNotification(`Welcome back, approved administrator: ${matchedAdmin.name}.`);
-      } else if (!inputEmail) {
-        // If they left email blank, default to standard admin fallback for smooth testing bypass
-        setLoggedAdminEmail("admin@bmsstudios.com");
-        setLoggedAdminName("BMS Producer");
-        setIsOverallAdminUser(false);
-        
-        onLoginSuccess();
-        showNotification("Authorized successfully under Default Producer credentials.");
       } else {
         // Provided an email but NOT approved yet
         setAuthError(`The email '${inputEmail}' is not registered or approved as an administrator yet. Please submit an access request below.`);
@@ -484,7 +512,6 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
   };
 
   const deleteBooking = async (bookingId: string) => {
-    if (!window.confirm("Permanently delete this booking inquiry?")) return;
     setActionLoading(bookingId);
     try {
       await deleteDoc(doc(db, "bookings", bookingId));
@@ -585,13 +612,13 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
       client: p.client,
       year: p.year,
       featured: p.featured,
-      createdAt: p.createdAt || new Date().toISOString()
+      createdAt: p.createdAt || new Date().toISOString(),
+      previewVideoUrl: p.previewVideoUrl || ""
     });
     setIsAddingNew(true);
   };
 
   const deleteProject = async (pId: string) => {
-    if (!window.confirm("Permanently delete this film from portfolio?")) return;
     try {
       await deleteDoc(doc(db, "projects", pId));
       showNotification("Project removed from public gallery.");
@@ -640,7 +667,6 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
   };
 
   const deleteTestimonial = async (tId: string) => {
-    if (!window.confirm("Delete testimonial review?")) return;
     try {
       await deleteDoc(doc(db, "testimonials", tId));
       showNotification("Review removed.");
@@ -685,6 +711,16 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
     setIsAddingNew(true);
   };
 
+  const deleteService = async (sId: string) => {
+    try {
+      await deleteDoc(doc(db, "services", sId));
+      showNotification("Service package deleted.");
+      await fetchAdminData();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   // TEAM ACTIONS
   const handleTeamSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -720,7 +756,6 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
   };
 
   const deleteTeamMember = async (tmId: string) => {
-    if (!window.confirm("Delete this crew member or application? This action cannot be undone.")) return;
     setLoading(true);
     try {
       await deleteDoc(doc(db, "team_members", tmId));
@@ -789,7 +824,6 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
   };
 
   const deleteBlog = async (bId: string) => {
-    if (!window.confirm("Permanently delete this journal post?")) return;
     try {
       await deleteDoc(doc(db, "blog_posts", bId));
       showNotification("Post deleted.");
@@ -858,7 +892,7 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                 <span className="text-[10px] uppercase tracking-[0.3em] text-amber-500 block mb-2 font-bold">MEMBERSHIP REQUEST</span>
                 <h2 className="text-xl font-bold uppercase tracking-wider text-white">REQUEST ADMIN PRIVILEGE</h2>
                 <p className="text-xs text-gray-500 mt-2 font-light leading-relaxed">
-                  Your credentials will be submitted to the overall Super Administrator (jefferyewah222@gmail.com) for real-time verification.
+                  Your credentials will be submitted to the overall Super Administrator (shaffieswabstar@gmail.com) for real-time verification.
                 </p>
               </div>
 
@@ -941,7 +975,7 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                   <span className="text-[10px] text-gray-500 uppercase tracking-widest block mb-2 font-bold">Producer Email Address</span>
                   <input
                     type="text"
-                    placeholder="e.g. jefferyewah222@gmail.com"
+                    placeholder="e.g. shaffieswabstar@gmail.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
@@ -1188,7 +1222,7 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                                   <X className="w-4 h-4" />
                                 </button>
                                 <button
-                                  onClick={() => deleteBooking(booking.id!)}
+                                  onClick={() => setDeleteConfirm({ id: booking.id!, type: "bookings", label: `${booking.name} (${booking.eventType})` })}
                                   disabled={actionLoading === booking.id}
                                   className="p-2 bg-white/5 hover:bg-red-600 hover:text-white text-gray-500 rounded-lg transition-all text-xs cursor-pointer"
                                   title="Archive Inquiry"
@@ -1349,7 +1383,8 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                               client: "",
                               year: new Date().getFullYear().toString(),
                               featured: false,
-                              createdAt: new Date().toISOString()
+                              createdAt: new Date().toISOString(),
+                              previewVideoUrl: ""
                             });
                             setIsAddingNew(true);
                           }}
@@ -1463,6 +1498,17 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                             <span className="text-[10px] text-gray-500 mt-1 block">Paste an embed link, or click upload to select a local MP4 from storage.</span>
                           </div>
                           <div>
+                            <span className="text-gray-500 uppercase font-bold block mb-1.5">Silent Preview Loop URL (Optional)</span>
+                            <input
+                              type="text"
+                              value={projectForm.previewVideoUrl || ""}
+                              onChange={(e) => setProjectForm({...projectForm, previewVideoUrl: e.target.value})}
+                              placeholder="Direct .mp4 link for hover loop. Category default used if left blank."
+                              className="w-full bg-[#16161D] border border-white/5 rounded-xl px-4 py-2.5 text-white focus:outline-none"
+                            />
+                            <span className="text-[10px] text-gray-500 mt-1 block">Specify a custom direct video loop file (.mp4) that plays instantly on hover.</span>
+                          </div>
+                          <div>
                             <span className="text-gray-500 uppercase font-bold block mb-1.5">Film Duration *</span>
                             <input
                               type="text"
@@ -1542,7 +1588,7 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                                 <button onClick={() => startEditProject(p)} className="p-1.5 bg-amber-500/10 text-amber-500 rounded hover:bg-amber-500 hover:text-black transition-colors">
                                   <Edit className="w-3.5 h-3.5" />
                                 </button>
-                                <button onClick={() => deleteProject(p.id!)} className="p-1.5 bg-red-500/10 text-red-500 rounded hover:bg-red-500 hover:text-white transition-colors">
+                                <button onClick={() => setDeleteConfirm({ id: p.id!, type: "projects", label: p.title })} className="p-1.5 bg-red-500/10 text-red-500 rounded hover:bg-red-500 hover:text-white transition-colors">
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
@@ -1656,7 +1702,7 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                               <span className="text-xs uppercase font-bold text-white tracking-wide">{t.clientName}</span>
                               <div className="flex items-center gap-2">
                                 <button onClick={()=>startEditTestimonial(t)} className="p-1.5 bg-amber-500/10 text-amber-500 rounded"><Edit className="w-3.5 h-3.5" /></button>
-                                <button onClick={()=>deleteTestimonial(t.id!)} className="p-1.5 bg-red-500/10 text-red-500 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
+                                <button onClick={()=>setDeleteConfirm({ id: t.id!, type: "testimonials", label: t.clientName })} className="p-1.5 bg-red-500/10 text-red-500 rounded hover:bg-red-500 hover:text-white transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                               </div>
                             </div>
                           </div>
@@ -1790,9 +1836,14 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                               <h3 className="text-base font-bold text-white uppercase tracking-wider">{s.title}</h3>
                               <span className="text-xs text-amber-500 font-mono mt-0.5 block">{s.priceRange} &bull; Priority: {s.order}</span>
                             </div>
-                            <button onClick={()=>startEditService(s)} className="p-2.5 bg-amber-500/10 hover:bg-amber-500 hover:text-black text-amber-500 rounded-xl transition-all">
-                              <Edit className="w-4 h-4" />
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <button onClick={()=>startEditService(s)} className="p-2.5 bg-amber-500/10 hover:bg-amber-500 hover:text-black text-amber-500 rounded-xl transition-all">
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button onClick={()=>setDeleteConfirm({ id: s.id!, type: "services", label: s.title })} className="p-2.5 bg-red-500/10 hover:bg-red-500 hover:text-white text-red-500 rounded-xl transition-all">
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1931,7 +1982,7 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => deleteTeamMember(tm.id!)}
+                                  onClick={() => setDeleteConfirm({ id: tm.id!, type: "team_members", label: tm.name })}
                                   title="Delete Profile/Application"
                                   className="p-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 rounded-lg cursor-pointer transition-colors"
                                 >
@@ -2051,7 +2102,7 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                             </div>
                             <div className="flex gap-2">
                               <button onClick={()=>startEditBlog(b)} className="p-1.5 bg-amber-500/10 text-amber-500 rounded"><Edit className="w-3.5 h-3.5" /></button>
-                              <button onClick={()=>deleteBlog(b.id!)} className="p-1.5 bg-red-500/10 text-red-500 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
+                              <button onClick={()=>setDeleteConfirm({ id: b.id!, type: "blog_posts", label: b.title })} className="p-1.5 bg-red-500/10 text-red-500 rounded hover:bg-red-500 hover:text-white transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
                             </div>
                           </div>
                         ))}
@@ -2190,6 +2241,62 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
           </div>
         </div>
       )}
+
+      {/* Custom Confirmation Modal */}
+      <AnimatePresence>
+        {deleteConfirm && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-[#0E0E12] border border-white/10 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-6"
+            >
+              <div className="space-y-2">
+                <span className="text-[10px] text-amber-500 font-bold uppercase tracking-widest block">CONFIRM DELETION</span>
+                <h3 className="text-lg font-bold text-white uppercase tracking-wider">Are you absolutely sure?</h3>
+                <p className="text-xs text-gray-400 font-light leading-relaxed">
+                  You are about to permanently remove <strong className="text-white font-semibold">"{deleteConfirm.label}"</strong>. 
+                  This item will be deleted from the system and this action cannot be undone.
+                </p>
+              </div>
+
+              <div className="flex gap-3 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirm(null)}
+                  className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-semibold uppercase tracking-wider transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const { id, type } = deleteConfirm;
+                    setDeleteConfirm(null);
+                    if (type === "bookings") {
+                      await deleteBooking(id);
+                    } else if (type === "projects") {
+                      await deleteProject(id);
+                    } else if (type === "testimonials") {
+                      await deleteTestimonial(id);
+                    } else if (type === "team_members") {
+                      await deleteTeamMember(id);
+                    } else if (type === "blog_posts") {
+                      await deleteBlog(id);
+                    } else if (type === "services") {
+                      await deleteService(id);
+                    }
+                  }}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold uppercase tracking-wider transition-all shadow-lg shadow-red-600/20"
+                >
+                  Delete Permanently
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
     </div>
   );
