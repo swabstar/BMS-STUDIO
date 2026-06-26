@@ -50,11 +50,7 @@ export default function About() {
       const visibleTeam = fetchedTeam.filter(
         (member) => member.applied !== true || member.approved === true
       );
-      if (visibleTeam.length === 0) {
-        setTeam(defaultTeamMembers);
-      } else {
-        setTeam(visibleTeam);
-      }
+      setTeam(visibleTeam);
       setLoading(false);
     }, (err) => {
       setTeam(defaultTeamMembers);
@@ -83,6 +79,55 @@ export default function About() {
     setTimeout(() => setCopied(false), 3000);
   };
 
+  // Helper to compress and convert the user's actual image to a compact Base64 JPEG
+  const compressAndConvertToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (event) => {
+        const img = new Image();
+        img.src = event.target?.result as string;
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const MAX_WIDTH = 400;
+          const MAX_HEIGHT = 400;
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > MAX_WIDTH) {
+              height *= MAX_WIDTH / width;
+              width = MAX_WIDTH;
+            }
+          } else {
+            if (height > MAX_HEIGHT) {
+              width *= MAX_HEIGHT / height;
+              height = MAX_HEIGHT;
+            }
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, width, height);
+            // 75% quality JPEG compression keeps document size small and well within Firestore 1MB limits
+            const compressedBase64 = canvas.toDataURL("image/jpeg", 0.75);
+            resolve(compressedBase64);
+          } else {
+            resolve(event.target?.result as string);
+          }
+        };
+        img.onerror = (err) => {
+          reject(err);
+        };
+      };
+      reader.onerror = (err) => {
+        reject(err);
+      };
+    });
+  };
+
   // Profile image upload
   const uploadProfileImage = async (file: File) => {
     setUploading(true);
@@ -93,6 +138,14 @@ export default function About() {
       setUploadError("Image is too large. Maximum size allowed is 25MB.");
       setUploading(false);
       return;
+    }
+
+    let localBase64Fallback = "";
+    try {
+      // Pre-process and compress the user's actual image to Base64 in real-time
+      localBase64Fallback = await compressAndConvertToBase64(file);
+    } catch (compressErr) {
+      console.warn("Client-side image processing notice:", compressErr);
     }
 
     const formData = new FormData();
@@ -108,10 +161,12 @@ export default function About() {
       try {
         data = JSON.parse(responseText);
       } catch (parseErr) {
-        console.warn("Upload response was not JSON, applying graceful placeholder fallback:", responseText);
-        // Fallback to a high-quality, professional cinematic profile image placeholder
-        const fallbackUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=256&auto=format&fit=crop";
-        setForm(prev => ({ ...prev, imageUrl: fallbackUrl }));
+        console.warn("Server upload response was not JSON, falling back to local base64:", responseText);
+        if (localBase64Fallback) {
+          setForm(prev => ({ ...prev, imageUrl: localBase64Fallback }));
+        } else {
+          setUploadError("Unable to process or upload image.");
+        }
         return;
       }
 
@@ -119,14 +174,27 @@ export default function About() {
         if (data.success && data.url) {
           setForm(prev => ({ ...prev, imageUrl: data.url }));
         } else {
-          setUploadError(data.error || "Failed to upload image.");
+          // If server reports failure but we have a valid local base64 fallback, use the user's actual image!
+          if (localBase64Fallback) {
+            setForm(prev => ({ ...prev, imageUrl: localBase64Fallback }));
+          } else {
+            setUploadError(data.error || "Failed to upload image.");
+          }
         }
       } else {
-        setUploadError(data.error || "Upload failed.");
+        if (localBase64Fallback) {
+          setForm(prev => ({ ...prev, imageUrl: localBase64Fallback }));
+        } else {
+          setUploadError(data.error || "Upload failed on the server.");
+        }
       }
     } catch (err: any) {
-      console.error("Profile image upload failed: ", err);
-      setUploadError(err.message || "Upload connection failed. Please ensure the server is active.");
+      console.error("Profile image upload failed, falling back to client-side processed image: ", err);
+      if (localBase64Fallback) {
+        setForm(prev => ({ ...prev, imageUrl: localBase64Fallback }));
+      } else {
+        setUploadError(err.message || "Upload connection failed. Please ensure the server is active.");
+      }
     } finally {
       setUploading(false);
     }

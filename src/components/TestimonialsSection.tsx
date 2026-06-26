@@ -18,11 +18,7 @@ export default function TestimonialsSection() {
           id: doc.id,
           ...doc.data()
         })) as Testimonial[];
-        if (fetchedTestimonials.length === 0) {
-          setTestimonials(defaultTestimonials);
-        } else {
-          setTestimonials(fetchedTestimonials);
-        }
+        setTestimonials(fetchedTestimonials);
       } catch (err: any) {
         setTestimonials(defaultTestimonials);
         console.warn("Using offline fallback for testimonials:", err.message || err);

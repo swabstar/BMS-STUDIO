@@ -20,11 +20,7 @@ export default function BlogSection() {
           id: doc.id,
           ...doc.data()
         })) as BlogPost[];
-        if (fetchedBlogs.length === 0) {
-          setBlogs(defaultBlogPosts);
-        } else {
-          setBlogs(fetchedBlogs);
-        }
+        setBlogs(fetchedBlogs);
       } catch (err: any) {
         setBlogs(defaultBlogPosts);
         console.warn("Using offline fallback for blog posts:", err.message || err);
@@ -59,8 +55,51 @@ export default function BlogSection() {
 
         {/* Blogs Deck Grid */}
         {loading ? (
-          <div className="flex justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gold" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            {[...Array(4)].map((_, i) => (
+              <div
+                key={i}
+                className="bg-[#0E0E12]/80 border border-white/5 rounded-2xl overflow-hidden animate-pulse flex flex-col justify-between"
+              >
+                {/* Image Placeholder */}
+                <div className="relative aspect-[16/9] w-full bg-white/5">
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0E0E12] via-transparent to-transparent" />
+                </div>
+
+                {/* Content Placeholder */}
+                <div className="p-6 sm:p-8 flex-grow flex flex-col justify-between space-y-6">
+                  <div>
+                    {/* Meta Row */}
+                    <div className="flex items-center space-x-6">
+                      <div className="flex items-center space-x-2">
+                        <div className="w-3.5 h-3.5 rounded bg-white/10" />
+                        <div className="h-2.5 w-16 bg-white/10 rounded" />
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <div className="w-3.5 h-3.5 rounded bg-white/10" />
+                        <div className="h-2.5 w-12 bg-white/10 rounded" />
+                      </div>
+                    </div>
+
+                    {/* Title */}
+                    <div className="h-4.5 w-3/4 bg-white/20 rounded mt-5" />
+
+                    {/* Excerpt */}
+                    <div className="space-y-2 mt-4">
+                      <div className="h-2.5 w-full bg-white/5 rounded" />
+                      <div className="h-2.5 w-full bg-white/5 rounded" />
+                      <div className="h-2.5 w-4/5 bg-white/5 rounded" />
+                    </div>
+                  </div>
+
+                  {/* Read More button placeholder */}
+                  <div className="flex items-center space-x-2 pt-2">
+                    <div className="h-3 w-28 bg-white/10 rounded" />
+                    <div className="w-3.5 h-3.5 rounded-full bg-white/10" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         ) : blogs.length === 0 ? (
           <div className="text-center py-12 bg-[#0E0E12] rounded-2xl border border-white/5">

@@ -22,13 +22,8 @@ export default function Portfolio() {
           id: doc.id,
           ...doc.data()
         })) as Project[];
-        if (fetchedProjects.length === 0) {
-          setProjects(defaultProjects);
-          setFilteredProjects(defaultProjects);
-        } else {
-          setProjects(fetchedProjects);
-          setFilteredProjects(fetchedProjects);
-        }
+        setProjects(fetchedProjects);
+        setFilteredProjects(fetchedProjects);
       } catch (err: any) {
         setProjects(defaultProjects);
         setFilteredProjects(defaultProjects);
@@ -174,8 +169,49 @@ export default function Portfolio() {
 
         {/* Portfolio Showcase Grid */}
         {loading ? (
-          <div className="flex justify-center py-20">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gold" />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {[...Array(6)].map((_, i) => (
+              <div
+                key={i}
+                className="relative aspect-[16/10] rounded-2xl overflow-hidden border border-white/5 bg-[#0E0E12]/80 animate-pulse flex flex-col justify-end p-6"
+              >
+                {/* Simulated Background shimmer */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent pointer-events-none" />
+
+                {/* Simulated Floating duration tag (Top-Right) */}
+                <div className="absolute top-4 right-4 bg-white/5 border border-white/5 px-3 py-1 rounded-full h-5 w-14 flex items-center justify-center">
+                  <div className="h-2 w-8 bg-white/10 rounded" />
+                </div>
+
+                {/* Simulated Category tag (Top-Left) */}
+                <div className="absolute top-4 left-4 bg-gold/5 border border-gold/10 px-3 py-1 rounded-full h-5 w-20 flex items-center justify-center">
+                  <div className="h-1.5 w-12 bg-gold/20 rounded" />
+                </div>
+
+                {/* Details Container */}
+                <div className="space-y-3 relative z-10">
+                  {/* Client skeleton */}
+                  <div className="h-2 w-24 bg-white/10 rounded" />
+                  
+                  {/* Title skeleton */}
+                  <div className="h-4 w-48 bg-white/20 rounded" />
+
+                  {/* Description skeleton */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="h-2 w-full bg-white/5 rounded" />
+                    <div className="h-2 w-5/6 bg-white/5 rounded" />
+                  </div>
+
+                  {/* Simulated Play button */}
+                  <div className="flex items-center space-x-2 pt-3">
+                    <div className="w-7 h-7 bg-white/10 rounded-full flex items-center justify-center">
+                      <div className="w-1.5 h-1.5 bg-white/20 rounded-full" />
+                    </div>
+                    <div className="h-2.5 w-24 bg-white/10 rounded" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         ) : filteredProjects.length === 0 ? (
           <div className="text-center py-20 bg-[#0E0E12] rounded-2xl border border-white/5">

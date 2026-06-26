@@ -250,10 +250,18 @@ export const defaultBlogPosts: BlogPost[] = [
 // Dynamic Data Seeding
 export async function seedInitialDataIfEmpty() {
   try {
+    const seedStatusRef = doc(db, "settings", "seed_status");
+    const seedSnap = await getDoc(seedStatusRef);
+    if (seedSnap.exists() && seedSnap.data()?.seeded === true) {
+      console.log("Database already seeded (verified by seed_status).");
+      return;
+    }
+
     const projectsCol = collection(db, "projects");
     const snapshot = await getDocs(projectsCol);
     if (!snapshot.empty) {
-      console.log("Database already seeded.");
+      console.log("Database contains existing projects. Marking as seeded.");
+      await setDoc(seedStatusRef, { seeded: true });
       return;
     }
 
@@ -286,6 +294,9 @@ export async function seedInitialDataIfEmpty() {
 
     // 6. Settings
     await setDoc(doc(db, "settings", "global"), defaultSettings);
+
+    // 7. Mark as seeded persistently
+    await setDoc(seedStatusRef, { seeded: true });
 
     console.log("Database seeded successfully!");
   } catch (error: any) {

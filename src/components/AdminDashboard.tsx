@@ -66,6 +66,12 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
 
   // Custom Delete Confirmation Modal State
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; type: string; label: string } | null>(null);
+  const [multiDeleteConfirm, setMultiDeleteConfirm] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [activeTab]);
 
   // Database lists
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -556,6 +562,35 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
       showNotification("Booking inquiry deleted.");
     } catch (err) {
       console.error("Error deleting booking: ", err);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleMultiDelete = async () => {
+    if (selectedIds.length === 0) return;
+    
+    let collectionName = "";
+    if (activeTab === "bookings") collectionName = "bookings";
+    else if (activeTab === "projects") collectionName = "projects";
+    else if (activeTab === "testimonials") collectionName = "testimonials";
+    else if (activeTab === "team") collectionName = "team_members";
+    else if (activeTab === "blog") collectionName = "blog_posts";
+    
+    if (!collectionName) return;
+    
+    setActionLoading("multi-delete");
+    try {
+      await Promise.all(
+        selectedIds.map((id) => deleteDoc(doc(db, collectionName, id)))
+      );
+      
+      showNotification(`Successfully deleted ${selectedIds.length} items.`);
+      setSelectedIds([]);
+      await fetchAdminData();
+    } catch (err: any) {
+      console.error("Failed to delete items: ", err);
+      showNotification(`Error deleting items: ${err.message || err}`);
     } finally {
       setActionLoading(null);
     }
@@ -1213,6 +1248,39 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                       </div>
                     </div>
 
+                    {bookings.length > 0 && (
+                      <div className="flex items-center gap-4 bg-[#0E0E12]/80 border border-white/5 p-4 rounded-2xl text-xs">
+                        <label className="flex items-center gap-2 text-gray-400 cursor-pointer hover:text-white transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.length === bookings.length}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedIds(bookings.map(item => item.id!));
+                              } else {
+                                setSelectedIds([]);
+                              }
+                            }}
+                            className="rounded border-white/10 bg-black/50 text-amber-500 focus:ring-amber-500 focus:ring-offset-0 focus:ring-1"
+                          />
+                          <span>Select All ({bookings.length})</span>
+                        </label>
+                        
+                        {selectedIds.length > 0 && (
+                          <div className="flex items-center gap-2 ml-auto">
+                            <span className="text-amber-500 font-mono font-bold">{selectedIds.length} selected</span>
+                            <button
+                              onClick={() => setMultiDeleteConfirm(true)}
+                              className="px-3 py-1.5 bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete Selected</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {bookings.length === 0 ? (
                       <div className="bg-[#0E0E12] p-8 text-center rounded-2xl border border-white/5 text-xs text-gray-500 font-light">
                         No client bookings requested.
@@ -1227,6 +1295,18 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
                               <div>
                                 <div className="flex items-center space-x-3">
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedIds.includes(booking.id!)}
+                                    onChange={(e) => {
+                                      if (e.target.checked) {
+                                        setSelectedIds(prev => [...prev, booking.id!]);
+                                      } else {
+                                        setSelectedIds(prev => prev.filter(id => id !== booking.id));
+                                      }
+                                    }}
+                                    className="rounded border-white/20 bg-black/50 text-amber-500 focus:ring-amber-500 cursor-pointer w-4 h-4"
+                                  />
                                   <span className="font-extrabold text-white text-base uppercase tracking-wider">{booking.name}</span>
                                   <span className={`px-2.5 py-1 rounded-full text-[9px] uppercase tracking-wider font-bold ${
                                     booking.status === 'approved' ? 'bg-emerald-500/15 text-emerald-400' :
@@ -1433,6 +1513,39 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                       )}
                     </div>
 
+                    {!isAddingNew && projects.length > 0 && (
+                      <div className="flex items-center gap-4 bg-[#0E0E12]/80 border border-white/5 p-4 rounded-2xl text-xs">
+                        <label className="flex items-center gap-2 text-gray-400 cursor-pointer hover:text-white transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.length === projects.length}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedIds(projects.map(item => item.id!));
+                              } else {
+                                setSelectedIds([]);
+                              }
+                            }}
+                            className="rounded border-white/10 bg-black/50 text-amber-500 focus:ring-amber-500 focus:ring-offset-0 focus:ring-1"
+                          />
+                          <span>Select All ({projects.length})</span>
+                        </label>
+                        
+                        {selectedIds.length > 0 && (
+                          <div className="flex items-center gap-2 ml-auto">
+                            <span className="text-amber-500 font-mono font-bold">{selectedIds.length} selected</span>
+                            <button
+                              onClick={() => setMultiDeleteConfirm(true)}
+                              className="px-3 py-1.5 bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete Selected</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {isAddingNew ? (
                       /* PROJECT ADD/EDIT FORM */
                       <form onSubmit={handleProjectSubmit} className="bg-[#0E0E12] border border-white/5 p-6 sm:p-8 rounded-2xl space-y-4">
@@ -1614,6 +1727,20 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                               <div className="absolute top-3 left-3 bg-amber-500 text-black px-2.5 py-0.5 rounded text-[9px] uppercase tracking-wider font-bold">
                                 {p.category}
                               </div>
+                              <div className="absolute top-3 right-3 z-10 bg-black/60 p-1.5 rounded-lg border border-white/10 backdrop-blur-sm">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedIds.includes(p.id!)}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedIds(prev => [...prev, p.id!]);
+                                    } else {
+                                      setSelectedIds(prev => prev.filter(id => id !== p.id));
+                                    }
+                                  }}
+                                  className="rounded border-white/20 bg-black text-amber-500 focus:ring-amber-500 cursor-pointer w-4 h-4"
+                                />
+                              </div>
                             </div>
                             <div className="p-4 flex-grow space-y-2">
                               <h3 className="font-bold text-sm uppercase tracking-wide text-white">{p.title}</h3>
@@ -1667,6 +1794,39 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                         </button>
                       )}
                     </div>
+
+                    {!isAddingNew && testimonials.length > 0 && (
+                      <div className="flex items-center gap-4 bg-[#0E0E12]/80 border border-white/5 p-4 rounded-2xl text-xs">
+                        <label className="flex items-center gap-2 text-gray-400 cursor-pointer hover:text-white transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.length === testimonials.length}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedIds(testimonials.map(item => item.id!));
+                              } else {
+                                setSelectedIds([]);
+                              }
+                            }}
+                            className="rounded border-white/10 bg-black/50 text-amber-500 focus:ring-amber-500 focus:ring-offset-0 focus:ring-1"
+                          />
+                          <span>Select All ({testimonials.length})</span>
+                        </label>
+                        
+                        {selectedIds.length > 0 && (
+                          <div className="flex items-center gap-2 ml-auto">
+                            <span className="text-amber-500 font-mono font-bold">{selectedIds.length} selected</span>
+                            <button
+                              onClick={() => setMultiDeleteConfirm(true)}
+                              className="px-3 py-1.5 bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete Selected</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {isAddingNew ? (
                       <form onSubmit={handleTestimonialSubmit} className="bg-[#0E0E12] border border-white/5 p-6 rounded-2xl space-y-4">
@@ -1736,7 +1896,21 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                           <div key={t.id} className="bg-[#0E0E12] border border-white/5 p-5 rounded-2xl flex flex-col justify-between">
                             <p className="text-xs italic text-gray-300 font-light mb-4">"{t.text}"</p>
                             <div className="flex justify-between items-center border-t border-white/5 pt-4">
-                              <span className="text-xs uppercase font-bold text-white tracking-wide">{t.clientName}</span>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedIds.includes(t.id!)}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedIds(prev => [...prev, t.id!]);
+                                    } else {
+                                      setSelectedIds(prev => prev.filter(id => id !== t.id));
+                                    }
+                                  }}
+                                  className="rounded border-white/20 bg-black/50 text-amber-500 focus:ring-amber-500 cursor-pointer w-4 h-4"
+                                />
+                                <span className="text-xs uppercase font-bold text-white tracking-wide">{t.clientName}</span>
+                              </div>
                               <div className="flex items-center gap-2">
                                 <button onClick={()=>startEditTestimonial(t)} className="p-1.5 bg-amber-500/10 text-amber-500 rounded"><Edit className="w-3.5 h-3.5" /></button>
                                 <button onClick={()=>setDeleteConfirm({ id: t.id!, type: "testimonials", label: t.clientName })} className="p-1.5 bg-red-500/10 text-red-500 rounded hover:bg-red-500 hover:text-white transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
@@ -1918,6 +2092,39 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                       )}
                     </div>
 
+                    {!isAddingNew && team.length > 0 && (
+                      <div className="flex items-center gap-4 bg-[#0E0E12]/80 border border-white/5 p-4 rounded-2xl text-xs">
+                        <label className="flex items-center gap-2 text-gray-400 cursor-pointer hover:text-white transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.length === team.length}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedIds(team.map(item => item.id!));
+                              } else {
+                                setSelectedIds([]);
+                              }
+                            }}
+                            className="rounded border-white/10 bg-black/50 text-amber-500 focus:ring-amber-500 focus:ring-offset-0 focus:ring-1"
+                          />
+                          <span>Select All ({team.length})</span>
+                        </label>
+                        
+                        {selectedIds.length > 0 && (
+                          <div className="flex items-center gap-2 ml-auto">
+                            <span className="text-amber-500 font-mono font-bold">{selectedIds.length} selected</span>
+                            <button
+                              onClick={() => setMultiDeleteConfirm(true)}
+                              className="px-3 py-1.5 bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete Selected</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {isAddingNew ? (
                       <form onSubmit={handleTeamSubmit} className="bg-[#0E0E12] border border-white/5 p-6 rounded-2xl space-y-4">
                         <div className="flex items-center justify-between border-b border-white/5 pb-3">
@@ -1984,6 +2191,18 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                           return (
                             <div key={tm.id} className="bg-[#0E0E12] border border-white/5 p-4 rounded-2xl flex flex-col justify-between gap-4">
                               <div className="flex items-center gap-4">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedIds.includes(tm.id!)}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedIds(prev => [...prev, tm.id!]);
+                                    } else {
+                                      setSelectedIds(prev => prev.filter(id => id !== tm.id));
+                                    }
+                                  }}
+                                  className="rounded border-white/20 bg-black/50 text-amber-500 focus:ring-amber-500 cursor-pointer w-4 h-4 shrink-0"
+                                />
                                 <img src={tm.imageUrl} alt={tm.name} className="w-16 h-16 object-cover rounded-xl border border-white/10 shrink-0" />
                                 <div className="flex-grow min-w-0">
                                   <div className="flex items-center gap-2">
@@ -2067,6 +2286,39 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                       )}
                     </div>
 
+                    {!isAddingNew && blogs.length > 0 && (
+                      <div className="flex items-center gap-4 bg-[#0E0E12]/80 border border-white/5 p-4 rounded-2xl text-xs">
+                        <label className="flex items-center gap-2 text-gray-400 cursor-pointer hover:text-white transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.length === blogs.length}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedIds(blogs.map(item => item.id!));
+                              } else {
+                                setSelectedIds([]);
+                              }
+                            }}
+                            className="rounded border-white/10 bg-black/50 text-amber-500 focus:ring-amber-500 focus:ring-offset-0 focus:ring-1"
+                          />
+                          <span>Select All ({blogs.length})</span>
+                        </label>
+                        
+                        {selectedIds.length > 0 && (
+                          <div className="flex items-center gap-2 ml-auto">
+                            <span className="text-amber-500 font-mono font-bold">{selectedIds.length} selected</span>
+                            <button
+                              onClick={() => setMultiDeleteConfirm(true)}
+                              className="px-3 py-1.5 bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete Selected</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {isAddingNew ? (
                       <form onSubmit={handleBlogSubmit} className="bg-[#0E0E12] border border-white/5 p-6 rounded-2xl space-y-4">
                         <div className="flex items-center justify-between border-b border-white/5 pb-3">
@@ -2131,7 +2383,19 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                         {blogs.map((b) => (
                           <div key={b.id} className="bg-[#0E0E12] border border-white/5 p-4 rounded-2xl flex items-center justify-between">
                             <div className="flex items-center gap-4">
-                              <img src={b.imageUrl} alt={b.title} className="w-16 h-10 object-cover rounded" />
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.includes(b.id!)}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedIds(prev => [...prev, b.id!]);
+                                  } else {
+                                    setSelectedIds(prev => prev.filter(id => id !== b.id));
+                                  }
+                                }}
+                                className="rounded border-white/20 bg-black/50 text-amber-500 focus:ring-amber-500 cursor-pointer w-4 h-4 shrink-0"
+                              />
+                              <img src={b.imageUrl} alt={b.title} className="w-16 h-10 object-cover rounded shrink-0" />
                               <div>
                                 <h4 className="text-xs font-bold text-white uppercase">{b.title}</h4>
                                 <span className="text-[9px] uppercase text-gray-500 block">{b.date} &bull; {b.readTime}</span>
@@ -2328,6 +2592,46 @@ export default function AdminDashboard({ onClose, isAdminLoggedIn, onLoginSucces
                   className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold uppercase tracking-wider transition-all shadow-lg shadow-red-600/20"
                 >
                   Delete Permanently
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {multiDeleteConfirm && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-[#0E0E12] border border-white/10 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-6"
+            >
+              <div className="space-y-2">
+                <span className="text-[10px] text-amber-500 font-bold uppercase tracking-widest block">CONFIRM BULK DELETION</span>
+                <h3 className="text-lg font-bold text-white uppercase tracking-wider">Are you absolutely sure?</h3>
+                <p className="text-xs text-gray-400 font-light leading-relaxed">
+                  You are about to permanently remove <strong className="text-white font-semibold">{selectedIds.length} items</strong> from <span className="text-amber-500 uppercase tracking-widest font-mono font-bold text-[10px]">{activeTab}</span>.
+                  These items will be deleted from the system and this action cannot be undone.
+                </p>
+              </div>
+
+              <div className="flex gap-3 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setMultiDeleteConfirm(false)}
+                  className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-semibold uppercase tracking-wider transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setMultiDeleteConfirm(false);
+                    await handleMultiDelete();
+                  }}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold uppercase tracking-wider transition-all shadow-lg shadow-red-600/20"
+                >
+                  Delete Permanently ({selectedIds.length})
                 </button>
               </div>
             </motion.div>

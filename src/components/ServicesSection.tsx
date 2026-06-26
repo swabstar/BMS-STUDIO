@@ -27,11 +27,7 @@ export default function ServicesSection() {
           id: doc.id,
           ...doc.data()
         })) as Service[];
-        if (fetchedServices.length === 0) {
-          setServices(defaultServices);
-        } else {
-          setServices(fetchedServices);
-        }
+        setServices(fetchedServices);
       } catch (err: any) {
         setServices(defaultServices);
         console.warn("Using offline fallback for services list:", err.message || err);

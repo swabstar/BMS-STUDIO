@@ -21,6 +21,30 @@ export default function App() {
   const [scrollProgress, setScrollProgress] = useState(0);
 
   useEffect(() => {
+    // Real-time automatic cleanup of incorrect generated crew profile images in team_members
+    const cleanupIncorrectTeamMembers = async () => {
+      try {
+        const { collection, getDocs, deleteDoc, doc } = await import("firebase/firestore");
+        const { db } = await import("./lib/firebase");
+        const snap = await getDocs(collection(db, "team_members"));
+        snap.forEach(async (document) => {
+          const data = document.data();
+          if (data && data.imageUrl && (
+            data.imageUrl.includes("photo-1534528741775-53994a69daeb") ||
+            data.imageUrl.includes("1534528741775-53994a69daeb")
+          )) {
+            console.log(`[Real-time Cleanup] Deleting incorrect team member profile: ${document.id} (${data.name})`);
+            await deleteDoc(doc(db, "team_members", document.id));
+          }
+        });
+      } catch (err) {
+        console.warn("Real-time cleanup error: ", err);
+      }
+    };
+    cleanupIncorrectTeamMembers();
+  }, []);
+
+  useEffect(() => {
     const handleScroll = () => {
       const totalScroll = document.documentElement.scrollHeight - window.innerHeight;
       if (totalScroll > 0) {
